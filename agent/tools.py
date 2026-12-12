@@ -1,0 +1,166 @@
+"""Deterministic tools the agent can call to query the Northwind SQLite database.
+
+Every tool returns a JSON string. On failure a tool returns {"error": "..."}
+and never raises, so the agent loop can pass the message back to the model.
+"""
+
+import json
+import re
+import sqlite3
+import time
+from contextlib import closing
+from pathlib import Path
+
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "northwind.db"
+
+MAX_ROWS = 50            # maximum rows returned by run_select_query
+SAMPLE_ROWS = 3          # sample rows returned by describe_table
+QUERY_TIMEOUT_SEC = 10   # a query running longer than this is stopped
+
+HIDDEN_TABLES = {"sqlite_sequence"}   # internal SQLite table, not business data
+BINARY_COLUMNS = {"Picture", "Photo"} # image columns, useless to the model
+
+# Defence in depth: the connection is already read-only (mode=ro),
+# but we also reject anything that is not a single SELECT statement.
+FORBIDDEN_KEYWORDS = re.compile(
+    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX)\b",
+    re.IGNORECASE,
+)
+ALLOWED_START = re.compile(r"^\s*(SELECT|WITH)\b", re.IGNORECASE)
+
+
+# ---------- helpers ----------
+
+def _connect() -> sqlite3.Connection:
+    """Open the database in read-only mode. Raises if the file is missing."""
+    if not DB_PATH.exists():
+        raise FileNotFoundError(f"Database file not found: {DB_PATH}")
+    conn = sqlite3.connect(f"{DB_PATH.as_uri()}?mode=ro", uri=True)
+
+    # Stop queries that run too long (e.g. an accidental huge join).
+    deadline = time.monotonic() + QUERY_TIMEOUT_SEC
+    conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 10_000)
+    return conn
+
+
+def _to_json(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, default=str)
+
+
+def _error(message: str) -> str:
+    return _to_json({"error": message})
+
+
+def _clean_value(value):
+    """Binary values (images) are replaced by a short placeholder."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return "<binary data omitted>"
+    return value
+
+
+def _quote(name: str) -> str:
+    """Quote an identifier for SQL, e.g. Order Details -> "Order Details"."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _table_names(conn: sqlite3.Connection) -> list[str]:
+    rows = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+    ).fetchall()
+    return [r[0] for r in rows if r[0] not in HIDDEN_TABLES]
+
+
+# ---------- tools ----------
+
+def list_tables() -> str:
+    """Return the names of the business tables in the database."""
+    try:
+        with closing(_connect()) as conn:
+            return _to_json({"tables": _table_names(conn)})
+    except Exception as e:
+        return _error(f"Could not list tables: {type(e).__name__}: {e}")
+
+
+def describe_table(table: str) -> str:
+    """Return the columns of a table, its row count and a few sample rows."""
+    try:
+        if not isinstance(table, str) or not table.strip():
+            return _error("Parameter 'table' is required.")
+
+        with closing(_connect()) as conn:
+            names = _table_names(conn)
+            # Case-insensitive match, so "order details" finds "Order Details".
+            match = next((n for n in names if n.lower() == table.strip().lower()), None)
+            if match is None:
+                return _error(f"Table '{table}' does not exist. Available tables: {names}")
+
+            info = conn.execute(f"PRAGMA table_info({_quote(match)})").fetchall()
+            # PRAGMA table_info row: (cid, name, type, notnull, default, pk)
+            columns = [
+                {"name": c[1], "type": c[2], "primary_key": bool(c[5])}
+                for c in info
+            ]
+            sample_cols = [
+                c["name"] for c in columns
+                if c["name"] not in BINARY_COLUMNS and c["type"].upper() != "BLOB"
+            ]
+            skipped = [c["name"] for c in columns if c["name"] not in sample_cols]
+
+            col_sql = ", ".join(_quote(c) for c in sample_cols)
+            sample = conn.execute(
+                f"SELECT {col_sql} FROM {_quote(match)} LIMIT {SAMPLE_ROWS}"
+            ).fetchall()
+            row_count = conn.execute(f"SELECT COUNT(*) FROM {_quote(match)}").fetchone()[0]
+
+        result = {
+            "table": match,
+            "row_count": row_count,
+            "columns": columns,
+            "sample_rows": [dict(zip(sample_cols, map(_clean_value, r))) for r in sample],
+        }
+        if skipped:
+            result["note"] = f"Binary columns not shown in samples: {skipped}"
+        return _to_json(result)
+    except Exception as e:
+        return _error(f"Could not describe table: {type(e).__name__}: {e}")
+
+
+def run_select_query(sql: str) -> str:
+    """Run a single read-only SELECT query and return up to MAX_ROWS rows."""
+    try:
+        if not isinstance(sql, str) or not sql.strip():
+            return _error("Parameter 'sql' is required.")
+
+        query = sql.strip().rstrip(";").strip()
+        if ";" in query:
+            return _error("Only one SQL statement is allowed.")
+        if not ALLOWED_START.match(query):
+            return _error("Only SELECT queries are allowed. The database is read-only.")
+        bad = FORBIDDEN_KEYWORDS.search(query)
+        if bad:
+            return _error(f"Keyword '{bad.group(0).upper()}' is not allowed. The database is read-only.")
+
+        with closing(_connect()) as conn:
+            cursor = conn.execute(query)
+            columns = [d[0] for d in cursor.description]
+            rows = cursor.fetchmany(MAX_ROWS + 1)
+
+        truncated = len(rows) > MAX_ROWS
+        rows = rows[:MAX_ROWS]
+        return _to_json({
+            "sql": query,
+            "columns": columns,
+            "rows": [[_clean_value(v) for v in r] for r in rows],
+            "row_count": len(rows),
+            "truncated": truncated,
+        })
+    except sqlite3.OperationalError as e:
+        if "interrupted" in str(e):
+            return _error(
+                f"Query took longer than {QUERY_TIMEOUT_SEC} seconds and was stopped. "
+                "Add filters or simplify the joins."
+            )
+        return _error(f"SQL error: {e}")
+    except Exception as e:
+        return _error(f"Could not run query: {type(e).__name__}: {e}")
+        
