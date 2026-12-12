@@ -1,0 +1,39 @@
+# Agent settings.
+# Switching the model is a change in this file (or in MODEL_NAME in .env), not in the code.
+
+[agent]
+default_model = "nemotron-nvidia"   # a key from the [models.*] sections below
+max_steps = 8                       # max model requests per question (stop condition)
+request_timeout_sec = 60            # max wait for one model response
+max_retries_on_429 = 3              # automatic retries when the provider says "too many requests"
+retry_wait_sec = 5                  # wait before the first retry; doubles on each retry
+temperature = 0                     # 0 = most consistent answers (important for evaluation)
+
+# ---------- providers ----------
+# api_key_env is the NAME of the variable in .env, never the key itself.
+
+[providers.nvidia]
+base_url = "https://integrate.api.nvidia.com/v1"
+api_key_env = "NVIDIA_API_KEY"
+
+[providers.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+
+# ---------- models to compare ----------
+# label is the name shown in the app's sidebar.
+
+[models.nemotron-nvidia]
+label = "Nemotron 3.5 Lightning (NVIDIA)"
+provider = "nvidia"
+model = "nvidia/nemotron-3.5-lightning-30b-a3b"
+
+[models.glm-nvidia]
+label = "GLM 5.3 Flash (NVIDIA)"
+provider = "nvidia"
+model = "z-ai/glm-5.3-flash"
+
+[models.nemotron-openrouter]
+label = "Nemotron 3.5 Lightning (OpenRouter, free)"
+provider = "openrouter"
+model = "nvidia/nemotron-3.5-lightning:free"
