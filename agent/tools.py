@@ -90,7 +90,9 @@ def describe_table(table: str) -> str:
         with closing(_connect()) as conn:
             names = _table_names(conn)
             # Case-insensitive match, so "order details" finds "Order Details".
-            match = next((n for n in names if n.lower() == table.strip().lower()), None)
+            # Quotes or brackets around the name are ignored, so '"Order Details"' works too.
+            wanted = table.strip().strip("\"'`[]").strip().lower()
+            match = next((n for n in names if n.lower() == wanted), None)
             if match is None:
                 return _error(f"Table '{table}' does not exist. Available tables: {names}")
 
@@ -163,4 +165,3 @@ def run_select_query(sql: str) -> str:
         return _error(f"SQL error: {e}")
     except Exception as e:
         return _error(f"Could not run query: {type(e).__name__}: {e}")
-        
