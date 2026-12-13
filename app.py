@@ -1,0 +1,252 @@
+"""Streamlit web app for the Northwind data agent.
+
+Run locally:  streamlit run app.py
+"""
+
+import json
+import os
+
+import pandas as pd
+import streamlit as st
+
+# On Streamlit Community Cloud the API keys are stored in "Secrets".
+# Copy them into environment variables BEFORE the agent is imported,
+# so os.getenv() finds them. Locally there are no secrets and the keys come from .env.
+try:
+    for _name, _value in st.secrets.items():
+        if isinstance(_value, str):
+            os.environ.setdefault(_name, _value)
+except Exception:
+    pass  # no secrets file (normal when running locally)
+
+from agent.agent import Agent, available_models, load_config  # noqa: E402
+from agent.tools import list_tables  # noqa: E402
+
+HISTORY_LIMIT = 6  # how many earlier chat messages are sent to the model
+
+EXAMPLES = [
+    ("Top 5 customers (last year)", "Who are the top 5 customers by revenue in the last year?"),
+    ("Orders per shipper", "How many orders did each shipper ship?"),
+    ("Best-selling category", "Which product category sold the most?"),
+    ("Profit per product?", "What is the profit margin for each product?"),
+]
+
+
+# ---------- page setup ----------
+
+st.set_page_config(page_title="Northwind Data Assistant", page_icon="📊", layout="wide")
+
+# Answers in Hebrew (or any right-to-left language) are shown right-to-left automatically.
+st.markdown(
+    """
+    <style>
+    [data-testid="stChatMessage"] p,
+    [data-testid="stChatMessage"] li {
+        unicode-bidi: plaintext;
+        text-align: start;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# ---------- cached data ----------
+
+@st.cache_data
+def get_models() -> dict:
+    return available_models()
+
+
+@st.cache_data
+def get_default_model() -> str:
+    return os.getenv("MODEL_NAME") or load_config()["agent"]["default_model"]
+
+
+@st.cache_data
+def get_tables() -> list:
+    data = json.loads(list_tables())
+    return data.get("tables", [])
+
+
+# ---------- helpers ----------
+
+def parse_json(text):
+    """Turn a JSON string into a dict/list. If it is not JSON, return it unchanged."""
+    try:
+        return json.loads(text)
+    except (TypeError, json.JSONDecodeError):
+        return text
+
+
+def last_query_result(steps: list):
+    """The result of the last successful run_select_query, or None."""
+    for step in reversed(steps):
+        if step["tool"] == "run_select_query":
+            data = parse_json(step["result"])
+            if isinstance(data, dict) and "rows" in data:
+                return data
+    return None
+
+
+def unique_columns(columns: list) -> list:
+    """Make column names unique (e.g. two 'Name' columns -> 'Name', 'Name_2')."""
+    seen = {}
+    result = []
+    for col in columns:
+        seen[col] = seen.get(col, 0) + 1
+        result.append(col if seen[col] == 1 else f"{col}_{seen[col]}")
+    return result
+
+
+def show_value(value, expanded: bool):
+    if isinstance(value, (dict, list)):
+        st.json(value, expanded=expanded)
+    else:
+        st.code(str(value))
+
+
+def run_agent(question: str, history: list, model_key: str) -> dict:
+    """Ask the agent and return a chat message (a dict saved in the session)."""
+    try:
+        result = Agent(model_key=model_key).ask(question, history=history)
+    except Exception:
+        return {
+            "role": "assistant",
+            "content": "Something went wrong while starting the assistant. Please try again.",
+            "status": "error", "steps": [], "requests": 0, "elapsed": 0.0, "model": model_key,
+        }
+    return {
+        "role": "assistant",
+        "content": result.answer,
+        "status": result.stopped_reason,
+        "steps": result.steps,
+        "requests": result.requests,
+        "elapsed": result.elapsed_sec,
+        "model": result.model,
+    }
+
+
+def show_answer(msg: dict, index: int):
+    """Draw one assistant message: text, result table, SQL, agent steps."""
+    status = msg["status"]
+    if status == "answer":
+        st.markdown(msg["content"])
+    elif status == "rate_limit":
+        st.warning(msg["content"], icon="⏳")
+    elif status == "max_steps":
+        st.warning(msg["content"])
+    else:
+        st.error(msg["content"])
+
+    data = last_query_result(msg["steps"])
+    if data and data["rows"]:
+        df = pd.DataFrame(data["rows"], columns=unique_columns(data["columns"]))
+        st.dataframe(df, hide_index=True)
+        if data.get("truncated"):
+            st.caption("Showing the first 50 rows only.")
+        st.download_button(
+            "Download CSV",
+            data=df.to_csv(index=False).encode("utf-8-sig"),  # utf-8-sig: opens well in Excel
+            file_name="northwind_result.csv",
+            mime="text/csv",
+            key=f"csv_{index}",
+        )
+
+    if data:
+        with st.expander("SQL that ran"):
+            st.code(data["sql"], language="sql")
+
+    if msg["steps"]:
+        with st.expander(f"How the agent found the answer ({len(msg['steps'])} steps)"):
+            for n, step in enumerate(msg["steps"], start=1):
+                st.markdown(f"**Step {n}: `{step['tool']}`**")
+                st.caption("Input")
+                show_value(step["arguments"], expanded=True)
+                st.caption("Output")
+                show_value(parse_json(step["result"]), expanded=False)
+
+    label = get_models().get(msg["model"], msg["model"])
+    st.caption(f"{label} · {msg['requests']} model requests · {msg['elapsed']} s")
+
+
+# ---------- state ----------
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+
+# ---------- sidebar ----------
+
+with st.sidebar:
+    st.header("Settings")
+
+    models = get_models()
+    keys = list(models)
+    default = get_default_model()
+    model_key = st.selectbox(
+        "Model",
+        options=keys,
+        index=keys.index(default) if default in keys else 0,
+        format_func=lambda k: models[k],
+        help="All models get the same tools and instructions. Only the model changes.",
+    )
+
+    if st.button("New chat"):
+        st.session_state.messages = []
+        st.rerun()
+
+    st.divider()
+    st.subheader("Tables you can ask about")
+    tables = get_tables()
+    if tables:
+        st.markdown("\n".join(f"- {t}" for t in tables))
+    else:
+        st.warning("Could not load the table list.")
+
+    st.divider()
+    st.caption("Read-only: the assistant can look at the data, but it can never change it.")
+    st.caption("Data: the Northwind sample database (orders from July 2012 to October 2023).")
+
+
+# ---------- main area ----------
+
+st.title("📊 Northwind Data Assistant")
+st.caption(
+    "Ask a question about sales in plain words. The assistant writes the SQL, "
+    "runs it, and shows you the result. "
+    "If the app was asleep, the first load can take up to a minute."
+)
+
+st.write("**Try a question:**")
+clicked = None
+for col, (label, question_text) in zip(st.columns(len(EXAMPLES)), EXAMPLES):
+    if col.button(label, help=question_text):
+        clicked = question_text
+
+for i, msg in enumerate(st.session_state.messages):
+    with st.chat_message(msg["role"]):
+        if msg["role"] == "user":
+            st.markdown(msg["content"])
+        else:
+            show_answer(msg, i)
+
+question = st.chat_input("Ask a question about the data...") or clicked
+
+if question:
+    # Earlier messages for context. Failed answers are left out.
+    history = [
+        {"role": m["role"], "content": m["content"]}
+        for m in st.session_state.messages
+        if m["role"] == "user" or m.get("status") == "answer"
+    ][-HISTORY_LIMIT:]
+
+    st.session_state.messages.append({"role": "user", "content": question})
+    with st.chat_message("user"):
+        st.markdown(question)
+
+    with st.chat_message("assistant"):
+        with st.spinner("Working on it... this can take a few seconds."):
+            reply = run_agent(question, history, model_key)
+        st.session_state.messages.append(reply)
+        show_answer(reply, len(st.session_state.messages) - 1)
