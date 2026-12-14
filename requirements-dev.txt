@@ -1,0 +1,5 @@
+# Tools for development and testing. Not needed by the running app.
+# Install with: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest==9.2.0
+ruff==0.17.7

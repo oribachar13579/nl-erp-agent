@@ -1,0 +1,11 @@
+# Settings for the ruff linter. Run with: ruff check .
+target-version = "py312"
+line-length = 100
+
+[lint]
+# E, F = real errors (the defaults). I = import order.
+# B = common bug patterns. UP = outdated Python syntax.
+select = ["E", "F", "I", "B", "UP"]
+
+# Long lines are allowed: the system prompt in agent.py is long text on purpose.
+ignore = ["E501"]
