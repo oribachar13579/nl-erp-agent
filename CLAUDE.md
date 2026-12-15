@@ -1,7 +1,42 @@
 # Project: NL-to-SQL agent over Northwind (SQLite)
-- Python 3.11, Streamlit UI, OpenAI-compatible client.
-- Exactly 3 tools: list_tables, describe_table, run_select_query.
-- Tools are deterministic, return JSON, on error return {"error": "..."} – never raise.
-- DB opened read-only (mode=ro). Non-SELECT queries are rejected in code.
-- Model/provider/key come from config/.env only – never hardcode keys.
-- Never commit .env. Small functions, docstrings, type hints.
+
+## Overview
+A Streamlit web app where a sales/operations manager who does not know SQL asks
+business questions in plain language. An LLM agent answers by calling tools on a
+read-only copy of the Northwind database. Single user per session, no login,
+no server besides Streamlit. Course final project (Vibe Coding).
+
+## Stack
+- Python 3.12. Dependencies are pinned in requirements.txt (app) and
+  requirements-dev.txt (pytest, ruff). Do not add dependencies without asking first.
+- OpenAI-compatible client. Provider, model and limits come from config.toml;
+  API keys come from .env locally and from Streamlit Secrets in the cloud.
+
+## Code conventions
+- Small functions, type hints, one-line docstrings.
+- Every constant has a name and a comment that says why (no unexplained numbers).
+- Errors are handled, never swallowed silently; the user never sees a traceback.
+- UI text is in simple English. The agent answers in the language of the question.
+
+## Structure
+- app.py: Streamlit UI (chat, example buttons, result table, CSV, agent steps).
+- agent/agent.py: the agent loop (plan -> act -> observe), system prompt, retries.
+- agent/tools.py: exactly 3 tools: list_tables, describe_table, run_select_query.
+- config.toml: models, providers, max_steps, timeouts.
+- data/northwind.db: the database (read-only).
+- tests/: pytest tests. scripts/: helper scripts.
+
+## Do / Don't
+- Tools are deterministic, return JSON, and on error return {"error": "..."}; never raise.
+- The DB is opened read-only (mode=ro), and non-SELECT queries are rejected in code.
+- NEVER read, print or edit .env, and never put a key in code, logs or commits.
+- Work only on the current feature branch. Never commit to main, never push, never merge.
+- Change only the files the task asks for. Say so before touching any other file.
+- Do not change or delete existing tests to make them pass. If a test fails,
+  stop and report it.
+
+## Testing
+- Run `pytest` and `ruff check .` before saying a task is done. Both must pass.
+- Expected values in tests come from the spec or from manual DB checks,
+  never from running the code under test.
+- Tests must not call a real model: use a fake client instead.
