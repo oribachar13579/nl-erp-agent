@@ -1,0 +1,303 @@
+"""The agent loop: plan -> act (call a tool) -> observe (read the result) -> repeat.
+
+Provider, model and limits come from config.toml. API keys come from .env.
+"""
+
+import json
+import os
+import time
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+from openai import (
+    APIConnectionError,
+    APIStatusError,
+    APITimeoutError,
+    AuthenticationError,
+    OpenAI,
+)
+
+from agent.tools import describe_table, list_tables, run_select_query
+
+ROOT = Path(__file__).resolve().parent.parent
+CONFIG_PATH = ROOT / "config.toml"
+
+load_dotenv(ROOT / ".env")
+
+
+# ---------- tools the model may call ----------
+
+TOOL_FUNCTIONS = {
+    "list_tables": list_tables,
+    "describe_table": describe_table,
+    "run_select_query": run_select_query,
+}
+
+TOOL_SCHEMAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "list_tables",
+            "description": "List the names of all tables in the Northwind database.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "describe_table",
+            "description": (
+                "Get the columns, column types, row count and 3 sample rows of one table. "
+                "Call this before writing a query that uses the table."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "table": {"type": "string", "description": "Exact table name, e.g. Orders or Order Details."}
+                },
+                "required": ["table"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_select_query",
+            "description": (
+                "Run one read-only SQLite SELECT query and get up to 50 rows. "
+                "Any other statement is rejected."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sql": {"type": "string", "description": "A single SQLite SELECT query."}
+                },
+                "required": ["sql"],
+            },
+        },
+    },
+]
+
+SYSTEM_PROMPT = """\
+You are a data assistant for a sales and operations manager at Northwind Traders who does not know SQL.
+You answer business questions using ONLY the Northwind SQLite database, through your tools.
+
+How to work:
+1. If you do not already know the relevant tables and columns, call list_tables and describe_table first. Never guess table or column names.
+2. Write one SQLite SELECT query and run it with run_select_query.
+3. If the tool returns an error, read it, fix the query and try again.
+4. Answer only from tool results. Never invent numbers.
+
+Database facts:
+- The table "Order Details" has a space in its name: always write it in double quotes.
+- Revenue of an order line = UnitPrice * Quantity * (1 - Discount), from "Order Details".
+- Order dates run from 2012-07-10 to 2023-10-28. Relative periods such as "last year" or "last quarter" are relative to 2023-10-28 (the latest order date), not to today. Always state the date range you used.
+- Dates are stored as text like '2023-10-28 00:09:48'. Use strftime() or string comparison.
+- There is no product cost column, so profit and margin cannot be calculated.
+- Query results are limited to 50 rows. For "top N" questions use ORDER BY and LIMIT.
+
+Rules:
+- You have read-only access. If asked to add, change or delete data, refuse and say so.
+- If the database cannot answer the question, say which information is missing. Do not guess.
+- If a term is ambiguous (for example "big customer"), state the assumption you used, or ask one short clarifying question.
+- Answer in the same language as the user's question. Be short: one to three sentences with the key numbers. Do not repeat the SQL in your answer; the app shows it.
+"""
+
+
+# ---------- result object ----------
+
+@dataclass
+class AgentResult:
+    answer: str                                  # text shown to the user
+    steps: list = field(default_factory=list)    # [{"tool", "arguments", "result"}]
+    requests: int = 0                            # model requests sent, including retries
+    stopped_reason: str = "answer"               # answer | max_steps | rate_limit | error
+    error: str | None = None                     # technical detail for logs, not for the user
+    model: str = ""
+    elapsed_sec: float = 0.0
+
+
+class RateLimitExhausted(Exception):
+    """Raised when the provider keeps answering 429 after all retries."""
+
+
+# ---------- config ----------
+
+def load_config() -> dict:
+    with open(CONFIG_PATH, "rb") as f:
+        return tomllib.load(f)
+
+
+def available_models(config: dict | None = None) -> dict:
+    """Return {model_key: label}, for the app's model selector."""
+    config = config or load_config()
+    return {key: m.get("label", key) for key, m in config["models"].items()}
+
+
+# ---------- the agent ----------
+
+class Agent:
+    def __init__(self, model_key: str | None = None, config: dict | None = None):
+        self.config = config or load_config()
+        settings = self.config["agent"]
+
+        # Priority: argument > MODEL_NAME in .env > default_model in config.toml
+        self.model_key = model_key or os.getenv("MODEL_NAME") or settings["default_model"]
+        if self.model_key not in self.config["models"]:
+            raise ValueError(
+                f"Unknown model '{self.model_key}'. "
+                f"Choose one of: {list(self.config['models'])}"
+            )
+        model_cfg = self.config["models"][self.model_key]
+        provider_cfg = self.config["providers"][model_cfg["provider"]]
+
+        self.model = model_cfg["model"]
+        self.provider = model_cfg["provider"]
+        self.api_key_env = provider_cfg["api_key_env"]
+        self.max_steps = settings["max_steps"]
+        self.max_retries = settings["max_retries_on_429"]
+        self.retry_wait = settings["retry_wait_sec"]
+        self.temperature = settings.get("temperature", 0)
+
+        api_key = os.getenv(self.api_key_env)
+        self.client = None
+        if api_key:
+            self.client = OpenAI(
+                base_url=provider_cfg["base_url"],
+                api_key=api_key,
+                timeout=settings["request_timeout_sec"],
+                max_retries=0,  # we do our own retries, so every request is counted
+            )
+
+    # ----- one model request, with retries on 429 -----
+
+    def _call_model(self, messages: list, counter: list) -> object:
+        for attempt in range(self.max_retries + 1):
+            counter[0] += 1
+            try:
+                return self.client.chat.completions.create(
+                    model=self.model,
+                    messages=messages,
+                    tools=TOOL_SCHEMAS,
+                    tool_choice="auto",
+                    temperature=self.temperature,
+                )
+            except APIStatusError as e:
+                # 429 = too many requests; 502/503 = provider overloaded. Worth retrying.
+                if e.status_code in (429, 502, 503) and attempt < self.max_retries:
+                    time.sleep(self.retry_wait * (2 ** attempt))
+                    continue
+                if e.status_code == 429:
+                    raise RateLimitExhausted(str(e)) from e
+                raise
+
+    # ----- run a tool requested by the model -----
+
+    @staticmethod
+    def _run_tool(name: str, raw_arguments: str) -> tuple[dict | str, str]:
+        """Return (arguments, result_json). Never raises."""
+        try:
+            arguments = json.loads(raw_arguments) if raw_arguments else {}
+            if not isinstance(arguments, dict):
+                raise ValueError("arguments must be a JSON object")
+        except (json.JSONDecodeError, ValueError) as e:
+            return raw_arguments, json.dumps({"error": f"Invalid tool arguments: {e}"})
+
+        func = TOOL_FUNCTIONS.get(name)
+        if func is None:
+            return arguments, json.dumps(
+                {"error": f"Unknown tool '{name}'. Available tools: {list(TOOL_FUNCTIONS)}"}
+            )
+        try:
+            return arguments, func(**arguments)
+        except TypeError as e:  # wrong or missing argument names
+            return arguments, json.dumps({"error": f"Wrong arguments for {name}: {e}"})
+
+    # ----- the loop -----
+
+    def ask(self, question: str, history: list | None = None) -> AgentResult:
+        """Answer one question. history = earlier [{"role": "user"|"assistant", "content": str}]."""
+        start = time.monotonic()
+        counter = [0]  # a list, so _call_model can update it
+        steps: list = []
+
+        def finish(answer, reason="answer", error=None) -> AgentResult:
+            return AgentResult(
+                answer=answer, steps=steps, requests=counter[0], stopped_reason=reason,
+                error=error, model=self.model_key,
+                elapsed_sec=round(time.monotonic() - start, 2),
+            )
+
+        if self.client is None:
+            return finish(
+                f"The API key is missing. Set {self.api_key_env} in the .env file.",
+                "error", f"missing env var {self.api_key_env}",
+            )
+
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+        messages += history or []
+        messages.append({"role": "user", "content": question})
+
+        try:
+            for _ in range(self.max_steps):
+                response = self._call_model(messages, counter)
+                if not response.choices:
+                    return finish("The model returned an empty response. Please try again.",
+                                  "error", "no choices in response")
+                message = response.choices[0].message
+
+                # No tool calls -> this is the final answer.
+                if not message.tool_calls:
+                    answer = (message.content or "").strip()
+                    if not answer:
+                        return finish("The model returned an empty answer. Please try again.",
+                                      "error", "empty content")
+                    return finish(answer)
+
+                # The model asked for tools: record its request, run each tool, send back results.
+                messages.append({
+                    "role": "assistant",
+                    "content": message.content or "",
+                    "tool_calls": [
+                        {
+                            "id": tc.id,
+                            "type": "function",
+                            "function": {"name": tc.function.name,
+                                         "arguments": tc.function.arguments},
+                        }
+                        for tc in message.tool_calls
+                    ],
+                })
+                for tc in message.tool_calls:
+                    arguments, result = self._run_tool(tc.function.name, tc.function.arguments)
+                    steps.append({"tool": tc.function.name, "arguments": arguments, "result": result})
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
+
+            return finish(
+                f"I could not finish within {self.max_steps} steps. "
+                "Try asking a simpler or more specific question.",
+                "max_steps",
+            )
+
+        except RateLimitExhausted as e:
+            return finish(
+                "The model provider is busy right now (rate limit). "
+                "Please wait a minute and try again, or choose another model.",
+                "rate_limit", str(e),
+            )
+        except AuthenticationError as e:
+            return finish(f"The API key for {self.provider} was rejected. Check {self.api_key_env} in .env.",
+                          "error", str(e))
+        except APITimeoutError as e:
+            return finish("The model took too long to respond. Please try again.", "error", str(e))
+        except APIConnectionError as e:
+            return finish("Could not connect to the model provider. Check your internet connection.",
+                          "error", str(e))
+        except APIStatusError as e:
+            return finish(f"The model provider returned an error ({e.status_code}). Please try again.",
+                          "error", str(e))
+        except Exception as e:  # last resort: never show a traceback to the user
+            return finish("Something went wrong while answering. Please try again.",
+                          "error", f"{type(e).__name__}: {e}")
