@@ -220,7 +220,7 @@ st.caption(
 
 st.write("**Try a question:**")
 clicked = None
-for col, (label, question_text) in zip(st.columns(len(EXAMPLES)), EXAMPLES):
+for col, (label, question_text) in zip(st.columns(len(EXAMPLES)), EXAMPLES, strict=True):
     if col.button(label, help=question_text):
         clicked = question_text
 
