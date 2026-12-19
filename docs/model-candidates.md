@@ -1,6 +1,6 @@
 # Model candidates and provider limits
 
-All checks below were done on **2026-12-12**. Free-tier terms change often - re-check before the evaluation run (stage 7).
+All checks below were done on **2026-12-12**. Free-tier terms change often - re-check before the evaluation run.
 
 ## Providers
 
@@ -12,6 +12,19 @@ All checks below were done on **2026-12-12**. Free-tier terms change often - re-
 Notes:
 - OpenRouter can also return `429 - Provider returned error` when the upstream provider of a free model is overloaded, even when we are within our own quota.
 - Budget estimate for evaluation: N = 30+ questions x K = 4-6 requests per run = ~150-180 requests per model. NVIDIA fits in one run; on OpenRouter this needs ~3-4 days or several team keys.
+
+## Privacy and data use (checked 2026-12-19)
+
+Lesson 5 criterion: what happens to what we send. We send only questions about the
+public Northwind sample data and the tool results, so there is no personal data in our own use.
+
+| Provider | What happens to prompts | Our setting |
+|---|---|---|
+| NVIDIA NIM | Trial service for testing and evaluation, not production. The API Trial Terms (section 3.3) let NVIDIA use prompts and outputs to improve its products, and forbid sending personal or sensitive data. | Nothing to set. Rate limits are per model and are not published or shown in the account (checked 2026-12-19); we measure them in the evaluation run. |
+| OpenRouter | OpenRouter itself does not store prompts unless prompt logging is turned on. Each upstream provider has its own policy; free endpoints may train on requests. | Account privacy settings: "free endpoints that train on request data" = ON (kept on so the `:free` model stays available); "free endpoints that publish prompts" = OFF; paid endpoints that train = OFF; 1% data discount = OFF; provisional providers = OFF. |
+
+Decision: both providers are acceptable for this project, because the data is a public sample.
+Because the live demo is public, the app should tell users not to enter personal data (task 18).
 
 ## First tool-calling check (smoke test)
 
@@ -27,7 +40,7 @@ Pass rule: the model requests `describe_table` with `table="Orders"`.
 | OpenRouter | `google/gemma-4-31b-it:free` | 429 x3 (provider overloaded, 04:35-04:46 Israel time) - retry later | - |
 | OpenRouter | `google/gemma-4-26b-a4b-it:free` | 429 x2 (provider overloaded, 04:41-04:46 Israel time) - retry later | - |
 
-A single passing call shows the model *can* call tools. It says nothing yet about reliability - that is measured in stage 7 (30+ questions, Wilson interval).
+A single passing call shows the model *can* call tools. It says nothing yet about reliability - that is measured in the evaluation (30+ questions, Wilson interval).
 
 ## Other candidates seen (not tested yet)
 
