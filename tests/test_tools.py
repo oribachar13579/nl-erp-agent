@@ -8,9 +8,12 @@ Run with: pytest
 """
 
 import json
+import sqlite3
+from contextlib import closing
 
 import pytest
 
+import agent.tools as tools
 from agent.tools import describe_table, list_tables, run_select_query
 
 
@@ -47,7 +50,8 @@ def test_describe_table_name_is_forgiving(name):
 
 @pytest.mark.parametrize("name", ["", "   ", None])
 def test_describe_table_missing_name_is_error(name):
-    assert "error" in call(describe_table, name)
+    # The error must say which parameter is missing, so the model can fix the call.
+    assert "'table'" in call(describe_table, name)["error"]
 
 
 def test_describe_unknown_table_lists_real_tables():
@@ -106,17 +110,30 @@ def test_zero_rows_is_not_an_error():
 
 @pytest.mark.parametrize("sql", ["", "   ", None])
 def test_missing_sql_is_error(sql):
-    assert "error" in call(run_select_query, sql)
+    # The error must say which parameter is missing, so the model can fix the call.
+    assert "'sql'" in call(run_select_query, sql)["error"]
 
 
-@pytest.mark.parametrize("sql", [
-    "DELETE FROM Orders",
-    "update Orders set Freight = 0",
-    "SELECT 1; DROP TABLE Orders",
-    "WITH x AS (SELECT 1) DELETE FROM Orders",
+@pytest.mark.parametrize("sql, reason", [
+    ("DELETE FROM Orders", "Only SELECT queries are allowed"),
+    ("update Orders set Freight = 0", "Only SELECT queries are allowed"),
+    ("SELECT 1; DROP TABLE Orders", "Only one SQL statement is allowed"),
+    ("WITH x AS (SELECT 1) DELETE FROM Orders", "Keyword 'DELETE' is not allowed"),
 ])
-def test_write_statements_are_blocked(sql):
-    assert "error" in call(run_select_query, sql)
+def test_write_statements_are_blocked_in_code(sql, reason):
+    # Spec, section 5: layer 1 of 2. The code must reject the statement itself,
+    # before it reaches the database. "SQL error" would mean the database stopped it.
+    error = call(run_select_query, sql)["error"]
+    assert not error.startswith("SQL error")
+    assert reason in error
+
+
+def test_database_connection_is_read_only():
+    # Spec, section 5: layer 2 of 2. Even without the code checks,
+    # the connection itself must refuse to write.
+    with closing(tools._connect()) as conn:
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            conn.execute("DELETE FROM Orders")
 
 
 def test_unknown_column_returns_sql_error_without_crashing():
@@ -137,6 +154,14 @@ def test_order_dates_span_the_documented_range():
     first, last = result["rows"][0]
     assert first.startswith("2012-07-10")
     assert last.startswith("2023-10-28")
+
+
+def test_long_query_is_stopped_with_a_clear_message(monkeypatch):
+    # A query longer than QUERY_TIMEOUT_SEC is stopped. With the limit set to 0,
+    # any query over the large "Order Details" table (609,283 rows) is stopped at once.
+    monkeypatch.setattr(tools, "QUERY_TIMEOUT_SEC", 0)
+    result = call(run_select_query, 'SELECT SUM(Quantity) FROM "Order Details"')
+    assert result["error"].startswith("Query took longer than")
 
 
 def test_known_limitation_keyword_inside_text_is_blocked():
