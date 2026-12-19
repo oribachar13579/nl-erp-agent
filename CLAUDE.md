@@ -24,6 +24,7 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - agent/tools.py: exactly 3 tools: list_tables, describe_table, run_select_query.
 - config.toml: models, providers, max_steps, timeouts.
 - data/northwind.db: the database (read-only).
+- docs/spec.md: the specification (what the app must do). docs/: use case, data notes, model candidates.
 - tests/: pytest tests. scripts/: helper scripts.
 
 ## Do / Don't
@@ -34,9 +35,11 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - Change only the files the task asks for. Say so before touching any other file.
 - Do not change or delete existing tests to make them pass. If a test fails,
   stop and report it.
+- Do not change the app's behavior, the tools or the config.toml keys without
+  saying that docs/spec.md and this file must be updated too.
 
 ## Testing
 - Run `pytest` and `ruff check .` before saying a task is done. Both must pass.
-- Expected values in tests come from the spec or from manual DB checks,
+- Expected values in tests come from docs/spec.md or from manual DB checks,
   never from running the code under test.
 - Tests must not call a real model: use a fake client instead.
