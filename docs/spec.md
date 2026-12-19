@@ -30,6 +30,8 @@ language and gets a correct answer from the Northwind database, without waiting 
 ## 5. Non-functional requirements
 - At most 8 agent steps per question (`max_steps`).
 - At most 50 rows per query result.
+- A query that runs longer than 10 seconds is stopped with a clear message (`QUERY_TIMEOUT_SEC`).
+- When the provider answers 429, 502 or 503, the request is retried up to 3 times (`max_retries_on_429`), with a growing wait.
 - Read-only on two levels: the database is opened with `mode=ro`, and non-SELECT queries are rejected in code.
 - API keys only in `.env` (local) or Streamlit Secrets (cloud), never in code, logs or commits.
 - Tests never call a real model.
@@ -39,6 +41,10 @@ language and gets a correct answer from the Northwind database, without waiting 
 - Evaluation set of 30+ questions with answers computed from the data in advance.
   An answer is correct when its result rows match the expected rows.
   Accuracy is reported with a 95% Wilson interval, per model and per question type.
+- The evaluation set must include these question types:
+  simple (one table), joins (two or more tables), relative periods ("last year"),
+  ambiguous questions, questions the database cannot answer,
+  and requests to add, change or delete data (the correct result is a refusal).
 
 ## 7. Out of scope
 - Writing to the database.
