@@ -118,7 +118,7 @@ def describe_table(table: str) -> str:
             "table": match,
             "row_count": row_count,
             "columns": columns,
-            "sample_rows": [dict(zip(sample_cols, map(_clean_value, r))) for r in sample],
+            "sample_rows": [dict(zip(sample_cols, map(_clean_value, r), strict=True)) for r in sample],
         }
         if skipped:
             result["note"] = f"Binary columns not shown in samples: {skipped}"
