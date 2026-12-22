@@ -274,13 +274,13 @@ def test_history_leaves_out_failed_answers_and_has_at_most_6(fake_agent):
     def bot(text):
         return {"role": "assistant", "content": text}
 
-    # When u3 was asked: the failed a2 is left out.
-    assert calls[2]["history"] == [user("u1"), bot("a1"), user("u2")]
+    # When u3 was asked: the failed a2 is left out together with its question u2.
+    assert calls[2]["history"] == [user("u1"), bot("a1")]
 
-    # When u7 was asked: only successful messages, the most recent 6.
+    # When u7 was asked: only successful pairs, the most recent 6 messages.
     last = calls[6]["history"]
     assert len(last) == HISTORY_LIMIT
-    assert last == [bot("a3"), user("u4"), user("u5"), bot("a5"), user("u6"), bot("a6")]
+    assert last == [user("u3"), bot("a3"), user("u5"), bot("a5"), user("u6"), bot("a6")]
 
     for call in calls:
         assert len(call["history"]) <= HISTORY_LIMIT
@@ -350,3 +350,135 @@ def test_last_query_result_none_when_only_failed_queries(app_module):
 ])
 def test_parse_json(app_module, text, expected):
     assert app_module.parse_json(text) == expected
+
+
+# ---------- 15: build_history (spec section 4) ----------
+
+def user_msg(text: str) -> dict:
+    """A user message as stored in st.session_state.messages."""
+    return {"role": "user", "content": text}
+
+
+def bot_msg(text: str, status: str = "answer") -> dict:
+    """An assistant message as stored in the session (shaped like run_agent's output)."""
+    return {"role": "assistant", "content": text, "status": status, "steps": [],
+            "requests": 1, "elapsed": 0.5, "model": DEFAULT_MODEL}
+
+
+def pairs(n: int) -> list:
+    """n successful question/answer pairs: u1 a1 ... un an."""
+    messages = []
+    for i in range(1, n + 1):
+        messages += [user_msg(f"u{i}"), bot_msg(f"a{i}")]
+    return messages
+
+
+def role_content(*texts: str) -> list:
+    """Expected history: 'u..' texts are user messages, 'a..' texts are assistant ones."""
+    return [{"role": "user" if t.startswith("u") else "assistant", "content": t}
+            for t in texts]
+
+
+MIXED_MESSAGES = [  # u2 and u4 got failed answers
+    user_msg("u1"), bot_msg("a1"),
+    user_msg("u2"), bot_msg("a2 failed", status="rate_limit"),
+    user_msg("u3"), bot_msg("a3"),
+    user_msg("u4"), bot_msg("a4 failed", status="error"),
+    user_msg("u5"), bot_msg("a5"),
+    user_msg("u6"), bot_msg("a6"),
+]
+ONE_FAILED_MESSAGES = [  # u2 got a failed answer
+    user_msg("u1"), bot_msg("a1"),
+    user_msg("u2"), bot_msg("a2 failed", status="error"),
+    user_msg("u3"), bot_msg("a3"),
+    user_msg("u4"), bot_msg("a4"),
+]
+
+
+def test_build_history_r1_short_chat_kept(app_module):
+    result = app_module.build_history(pairs(2))
+    assert result == role_content("u1", "a1", "u2", "a2")
+
+
+def test_build_history_r2_keeps_last_6(app_module):
+    result = app_module.build_history(pairs(5))
+    assert result == role_content("u3", "a3", "u4", "a4", "u5", "a5")
+
+
+def test_build_history_b1_exactly_3_pairs(app_module):
+    result = app_module.build_history(pairs(3))
+    assert result == role_content("u1", "a1", "u2", "a2", "u3", "a3")
+
+
+def test_build_history_b2_failed_pair_left_out(app_module):
+    result = app_module.build_history(ONE_FAILED_MESSAGES)
+    assert result == role_content("u1", "a1", "u3", "a3", "u4", "a4")
+
+
+def test_build_history_b3_odd_limit_starts_with_user(app_module):
+    result = app_module.build_history(pairs(3), limit=5)
+    assert result == role_content("u2", "a2", "u3", "a3")
+
+
+def test_build_history_b4_zero_limit_returns_empty(app_module):
+    # [-0:] would return the whole list, so limit=0 must be handled on purpose.
+    assert app_module.build_history(pairs(3), limit=0) == []
+
+
+def test_build_history_e1_empty(app_module):
+    assert app_module.build_history([]) == []
+
+
+def test_build_history_e2_question_without_answer(app_module):
+    assert app_module.build_history([user_msg("u1")]) == []
+
+
+def test_build_history_e3_all_answers_failed(app_module):
+    messages = [user_msg("u1"), bot_msg("x1", status="rate_limit"),
+                user_msg("u2"), bot_msg("x2", status="max_steps"),
+                user_msg("u3"), bot_msg("x3", status="error")]
+    assert app_module.build_history(messages) == []
+
+
+def test_build_history_i1_missing_status_counts_as_failed(app_module):
+    messages = [user_msg("u1"), bot_msg("a1"),
+                user_msg("u2"), {"role": "assistant", "content": "no status"}]
+    assert app_module.build_history(messages) == role_content("u1", "a1")
+
+
+def test_build_history_i4_two_assistants_in_a_row_are_not_a_pair(app_module):
+    # A broken session (assistant, assistant) must not turn an answer into a "question".
+    messages = [bot_msg("a0"), bot_msg("a1"), user_msg("u2"), bot_msg("a2")]
+    assert app_module.build_history(messages) == role_content("u2", "a2")
+
+
+def test_build_history_i2_only_role_and_content(app_module):
+    result = app_module.build_history(pairs(2))
+    assert result
+    assert all(set(m) == {"role", "content"} for m in result)
+
+
+def test_build_history_i3_input_unchanged(app_module):
+    messages = copy.deepcopy(MIXED_MESSAGES)
+    app_module.build_history(messages)
+    assert messages == MIXED_MESSAGES
+
+
+@pytest.mark.parametrize("reason", ["rate_limit", "max_steps", "error"])
+def test_build_history_br1_any_failure_drops_pair(app_module, reason):
+    messages = [user_msg("u1"), bot_msg("a1"),
+                user_msg("u2"), bot_msg("a2 failed", status=reason),
+                user_msg("u3"), bot_msg("a3")]
+    assert app_module.build_history(messages) == role_content("u1", "a1", "u3", "a3")
+
+
+def test_build_history_br2_roles_alternate(app_module):
+    roles = [m["role"] for m in app_module.build_history(MIXED_MESSAGES)]
+    assert roles
+    assert all(a != b for a, b in zip(roles, roles[1:], strict=False))
+
+
+def test_build_history_br3_starts_with_user_ends_with_assistant(app_module):
+    result = app_module.build_history(ONE_FAILED_MESSAGES)
+    assert result[0]["role"] == "user"
+    assert result[-1]["role"] == "assistant"

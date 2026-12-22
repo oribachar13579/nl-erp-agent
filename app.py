@@ -3,6 +3,7 @@
 Run locally:  streamlit run app.py
 """
 
+import itertools
 import json
 import os
 
@@ -97,6 +98,20 @@ def unique_columns(columns: list) -> list:
         seen[col] = seen.get(col, 0) + 1
         result.append(col if seen[col] == 1 else f"{col}_{seen[col]}")
     return result
+
+
+def build_history(messages: list, limit: int = HISTORY_LIMIT) -> list:
+    """Last `limit` messages of successful (question, answer) pairs, starting with a question."""
+    history = []
+    for question, answer in itertools.pairwise(messages):
+        if (question["role"] == "user" and answer["role"] == "assistant"
+                and answer.get("status") == "answer"):
+            history += [{"role": "user", "content": question["content"]},
+                        {"role": "assistant", "content": answer["content"]}]
+    history = history[-limit:] if limit > 0 else []  # [-0:] would return everything
+    if history and history[0]["role"] == "assistant":
+        history = history[1:]  # spec: history starts with a user message
+    return history
 
 
 def show_value(value, expanded: bool):
@@ -234,12 +249,8 @@ for i, msg in enumerate(st.session_state.messages):
 question = st.chat_input("Ask a question about the data...") or clicked
 
 if question:
-    # Earlier messages for context. Failed answers are left out.
-    history = [
-        {"role": m["role"], "content": m["content"]}
-        for m in st.session_state.messages
-        if m["role"] == "user" or m.get("status") == "answer"
-    ][-HISTORY_LIMIT:]
+    # Earlier messages for context (spec section 4): a failed answer is left out together with its question.
+    history = build_history(st.session_state.messages)
 
     st.session_state.messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
