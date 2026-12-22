@@ -8,7 +8,8 @@ no server besides Streamlit. Course final project (Vibe Coding).
 
 ## Stack
 - Python 3.12. Dependencies are pinned in requirements.txt (app) and
-  requirements-dev.txt (pytest, ruff). Do not add dependencies without asking first.
+  requirements-dev.txt (pytest, ruff, httpx2 for tests).
+  Do not add dependencies without asking first.
 - OpenAI-compatible client. Provider, model and limits come from config.toml;
   API keys come from .env locally and from Streamlit Secrets in the cloud.
 
@@ -40,6 +41,9 @@ no server besides Streamlit. Course final project (Vibe Coding).
 
 ## Testing
 - Run `pytest` and `ruff check .` before saying a task is done. Both must pass.
+- Run them with the project's virtual environment, not a global Python. On Windows:
+  `.\.venv\Scripts\python -m pytest` and `.\.venv\Scripts\ruff check .`
+  (a plain `pytest` can pick up Anaconda, which does not have the project's packages).
 - Expected values in tests come from docs/spec.md or from manual DB checks,
   never from running the code under test.
 - Tests must not call a real model: use a fake client instead.
