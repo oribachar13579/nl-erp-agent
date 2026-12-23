@@ -33,6 +33,55 @@ def test_list_tables_hides_internal_sqlite_table():
     assert "sqlite_sequence" not in call(list_tables)["tables"]
 
 
+def tables_with_columns() -> dict:
+    """Return list_tables' {"table": [column lines]} dict, after checking it is a dict."""
+    tables = call(list_tables)["tables"]
+    assert isinstance(tables, dict)  # checked first, so an old list fails with AssertionError
+    return tables
+
+
+def test_list_tables_shippers_columns():
+    assert tables_with_columns()["Shippers"] == [
+        "ShipperID INTEGER PK", "CompanyName TEXT", "Phone TEXT",
+    ]
+
+
+def test_list_tables_orders_columns():
+    orders = tables_with_columns()["Orders"]
+    assert len(orders) == 14
+    assert "ShipVia INTEGER FK->Shippers.ShipperID" in orders
+    assert "OrderDate DATETIME" in orders
+
+
+def test_list_tables_order_details_composite_key():
+    # Boundary: two-column primary key, and both key columns are also foreign keys.
+    assert tables_with_columns()["Order Details"] == [
+        "OrderID INTEGER PK FK->Orders.OrderID",
+        "ProductID INTEGER PK FK->Products.ProductID",
+        "UnitPrice NUMERIC",
+        "Quantity INTEGER",
+        "Discount REAL",
+    ]
+
+
+def test_list_tables_empty_table_still_has_columns():
+    # CustomerDemographics has no rows, but its columns are still listed.
+    assert tables_with_columns()["CustomerDemographics"] == [
+        "CustomerTypeID TEXT PK", "CustomerDesc TEXT",
+    ]
+
+
+def test_list_tables_thirteen_tables_all_with_columns():
+    tables = tables_with_columns()
+    assert len(tables) == 13
+    assert all(isinstance(cols, list) and cols for cols in tables.values())
+
+
+def test_list_tables_missing_db_is_error(monkeypatch, tmp_path):
+    monkeypatch.setattr(tools, "DB_PATH", tmp_path / "missing.db")
+    assert "Could not list tables" in call(list_tables)["error"]
+
+
 # ---------- describe_table ----------
 
 def test_describe_orders():

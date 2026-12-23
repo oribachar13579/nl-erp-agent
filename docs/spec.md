@@ -28,6 +28,7 @@ language and gets a correct answer from the Northwind database, without waiting 
   A question whose answer failed is left out together with its answer.
 - Every failed answer is written to the app log (reason, model, number of requests, technical error). The log never contains API keys or the user's question.
 - A missing secrets file is normal (local run). A secrets file that cannot be read is logged as a warning and the app still starts.
+- The agent learns the database structure from one list_tables call: every business table with its columns, types, primary keys and foreign keys.
 
 ## 5. Non-functional requirements
 - At most 8 agent steps per question (`max_steps`).

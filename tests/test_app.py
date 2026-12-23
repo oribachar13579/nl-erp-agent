@@ -25,6 +25,7 @@ from streamlit.runtime.secrets import Secrets
 from streamlit.testing.v1 import AppTest
 
 import agent.agent
+import agent.tools
 from agent.agent import AgentResult
 
 APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
@@ -169,6 +170,15 @@ def test_sidebar_lists_tables(fake_agent):
     lines = [line.strip() for line in sidebar_text.splitlines()]
     assert "- Orders" in lines
     assert "- Order Details" in lines
+
+
+def test_sidebar_warns_when_tables_cannot_be_loaded(fake_agent, monkeypatch):
+    # list_tables returns {"error": ...}, for example when the database file is missing.
+    fake_agent()
+    monkeypatch.setattr(agent.tools, "list_tables", lambda: json.dumps({"error": "no database"}))
+    at = start_app()
+    assert_no_traceback(at)
+    assert [w.value for w in at.sidebar.warning] == ["Could not load the table list."]
 
 
 def test_four_example_buttons(fake_agent):

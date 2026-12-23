@@ -95,9 +95,10 @@ def get_default_model() -> str:
 
 
 @st.cache_data
-def get_tables() -> list:
+def get_tables() -> list[str]:
+    """Return the table names for the sidebar (list_tables also returns columns, not shown here)."""
     data = json.loads(list_tables())
-    return data.get("tables", [])
+    return list(data.get("tables", {}))
 
 
 # ---------- helpers ----------

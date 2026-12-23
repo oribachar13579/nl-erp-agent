@@ -40,7 +40,10 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "list_tables",
-            "description": "List the names of all tables in the Northwind database.",
+            "description": (
+                "List all tables in the Northwind database with their columns, types, "
+                "primary keys (PK) and foreign keys (FK->Table.Column)."
+            ),
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
     },
@@ -49,8 +52,8 @@ TOOL_SCHEMAS = [
         "function": {
             "name": "describe_table",
             "description": (
-                "Get the columns, column types, row count and 3 sample rows of one table. "
-                "Call this before writing a query that uses the table."
+                "Get 3 sample rows, the row count and the column types of one table. "
+                "Use it only when list_tables is not enough, for example to see how values look."
             ),
             "parameters": {
                 "type": "object",
@@ -85,7 +88,7 @@ You are a data assistant for a sales and operations manager at Northwind Traders
 You answer business questions using ONLY the Northwind SQLite database, through your tools.
 
 How to work:
-1. If you do not already know the relevant tables and columns, call list_tables and describe_table first. Never guess table or column names.
+1. If you do not already know the tables and columns, call list_tables first: it returns every table with its columns, types and keys. Never guess table or column names. Call describe_table only when you need sample values or the row count of one table.
 2. Write one SQLite SELECT query and run it with run_select_query.
 3. If the tool returns an error, read it, fix the query and try again.
 4. Answer only from tool results. Never invent numbers.
