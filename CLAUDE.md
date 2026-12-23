@@ -18,6 +18,7 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - Every constant has a name and a comment that says why (no unexplained numbers).
 - Errors are handled, never swallowed silently; the user never sees a traceback.
 - UI text is in simple English. The agent answers in the language of the question.
+- Log through the "northwind.app" logger in app.py, and pass error text through hide_keys(). Never log the user's question.
 
 ## Structure
 - app.py: Streamlit UI (chat, example buttons, result table, CSV, agent steps).

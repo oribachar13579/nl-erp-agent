@@ -12,10 +12,16 @@ Run with: pytest
 import copy
 import importlib
 import json
+import logging
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 import streamlit as st
+from streamlit.runtime.secrets import Secrets
 from streamlit.testing.v1 import AppTest
 
 import agent.agent
@@ -482,3 +488,234 @@ def test_build_history_br3_starts_with_user_ends_with_assistant(app_module):
     result = app_module.build_history(ONE_FAILED_MESSAGES)
     assert result[0]["role"] == "user"
     assert result[-1]["role"] == "assistant"
+
+
+# ---------- 16: logging of failures and secrets (spec section 4) ----------
+
+APP_LOGGER = "northwind.app"  # the app's logger name (CLAUDE.md, Code conventions)
+FAKE_KEY = "nvapi-test-0123456789abcdef"  # a made-up key, never a real one
+MASKED = "bad key ***"  # what "bad key <FAKE_KEY>" must look like in the log
+FAILED_ANSWER = "Fake failed answer for the user."
+PRIVATE_QUESTION = "What did Maria Anders (maria.anders@example.com) order?"  # personal data
+TEST_VAR = "NW_TEST_SECRET"  # environment variables used only by these tests
+TEST_NUMBER_VAR = "NW_TEST_NUMBER"
+SUBPROCESS_TIMEOUT_SEC = 120  # a new Python process imports pandas and streamlit; slow on Windows
+
+
+@pytest.fixture
+def app_logs(caplog):
+    """Return a function that gives only the records of the app's logger."""
+    caplog.set_level(logging.WARNING, logger=APP_LOGGER)
+    return lambda: [r for r in caplog.records if r.name == APP_LOGGER]
+
+
+def fresh_env(monkeypatch, *names: str) -> None:
+    """Remove the variables now, and again at teardown even if the code under test set them."""
+    for name in names:
+        monkeypatch.setenv(name, "placeholder")  # records the original state for undo
+        monkeypatch.delenv(name)
+
+
+def install_agent(monkeypatch, app_module, result=None, error=None) -> None:
+    """Replace Agent in app.py: it returns `result`, or raises `error` when created."""
+    class FakeAgent:
+        def __init__(self, model_key=None, config=None):
+            if error is not None:
+                raise error
+
+        def ask(self, question, history=None):
+            return result
+
+    monkeypatch.setattr(app_module, "Agent", FakeAgent)
+
+
+def failed_result(reason: str, error: str | None, requests: int = 3) -> AgentResult:
+    """An AgentResult for an answer that did not succeed."""
+    return AgentResult(answer=FAILED_ANSWER, requests=requests, stopped_reason=reason,
+                       error=error, model=DEFAULT_MODEL, elapsed_sec=0.5)
+
+
+def run_failure(monkeypatch, app_module, case: str, error_text: str,
+                question: str = "Any question") -> dict:
+    """Run run_agent so it fails: 'failed answer' (result.error) or 'crash' (exception)."""
+    if case == "failed answer":
+        install_agent(monkeypatch, app_module, result=failed_result("error", error_text))
+    else:
+        install_agent(monkeypatch, app_module, error=RuntimeError(error_text))
+    return app_module.run_agent(question, [], DEFAULT_MODEL)
+
+
+# --- run_agent ---
+
+def test_log_r1_successful_answer_logs_nothing(app_module, monkeypatch, app_logs):
+    install_agent(monkeypatch, app_module, result=make_result("All good."))
+    reply = app_module.run_agent("Any question", [], DEFAULT_MODEL)
+    assert reply["status"] == "answer"
+    assert app_logs() == []
+
+
+@pytest.mark.parametrize("reason", ["rate_limit", "error"])
+def test_log_r2_failed_answer_one_warning(app_module, monkeypatch, app_logs, reason):
+    error_text = "provider said: upstream failure 42"
+    install_agent(monkeypatch, app_module, result=failed_result(reason, error_text))
+    reply = app_module.run_agent("Any question", [], DEFAULT_MODEL)
+
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    text = records[0].getMessage()
+    assert reason in text
+    assert DEFAULT_MODEL in text
+    assert "requests=3" in text
+    assert error_text in text
+    assert reply["content"] == FAILED_ANSWER
+    assert error_text not in reply["content"]
+
+
+def test_log_e1_max_steps_without_error_one_warning(app_module, monkeypatch, app_logs):
+    install_agent(monkeypatch, app_module, result=failed_result("max_steps", None))
+    app_module.run_agent("Any question", [], DEFAULT_MODEL)
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    assert "max_steps" in records[0].getMessage()
+
+
+def test_log_i1_exception_one_error_with_traceback(app_module, monkeypatch, app_logs):
+    install_agent(monkeypatch, app_module, error=RuntimeError("boom"))
+    reply = app_module.run_agent("Any question", [], DEFAULT_MODEL)
+
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.ERROR
+    text = records[0].getMessage()
+    assert "Traceback" in text
+    assert "RuntimeError: boom" in text
+    assert reply["content"].startswith(START_ERROR)
+    assert "boom" not in reply["content"]
+
+
+@pytest.mark.parametrize("case", ["failed answer", "crash"])
+def test_log_br1_key_is_masked(app_module, monkeypatch, app_logs, case):
+    monkeypatch.setenv("NVIDIA_API_KEY", FAKE_KEY)
+    run_failure(monkeypatch, app_module, case, f"bad key {FAKE_KEY}")
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert MASKED in text
+    assert FAKE_KEY not in text
+    assert records[0].exc_info is None  # a traceback attached here would print the key unmasked
+
+
+@pytest.mark.parametrize("case", ["failed answer", "crash"])
+def test_log_br2_question_is_not_logged(app_module, monkeypatch, app_logs, case):
+    run_failure(monkeypatch, app_module, case, "boom", question=PRIVATE_QUESTION)
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert PRIVATE_QUESTION not in text
+    assert "maria.anders@example.com" not in text
+
+
+def test_log_r3_warning_is_really_written_with_time_and_level():
+    # A separate Python process: inside pytest the app's basicConfig does nothing,
+    # because pytest installs its own log handlers first.
+    result = subprocess.run(
+        [sys.executable, "-c", "import app; app.logger.warning('hello log')"],
+        cwd=Path(APP_PATH).parent, capture_output=True,
+        encoding="utf-8", errors="replace", timeout=SUBPROCESS_TIMEOUT_SEC,
+    )
+    assert result.returncode == 0
+    line = r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\S* WARNING northwind\.app: hello log$"
+    assert re.search(line, result.stderr, re.MULTILINE)
+
+
+# --- hide_keys ---
+
+def test_hide_keys_b1_empty_key_leaves_text_unchanged(app_module, monkeypatch):
+    monkeypatch.setenv("NVIDIA_API_KEY", "")
+    assert app_module.hide_keys("nothing secret here") == "nothing secret here"
+
+
+def test_hide_keys_b2_longest_key_first(app_module, monkeypatch):
+    # One key contains the other: the longer one must be masked whole, in either assignment.
+    for nvidia, openrouter in [("fake-key", "fake-key-123"), ("fake-key-123", "fake-key")]:
+        monkeypatch.setenv("NVIDIA_API_KEY", nvidia)
+        monkeypatch.setenv("OPENROUTER_API_KEY", openrouter)
+        assert app_module.hide_keys("bad key fake-key-123") == "bad key ***"
+
+
+# --- load_secrets ---
+
+@pytest.fixture
+def secrets_path(monkeypatch, tmp_path) -> Path:
+    """Point Streamlit's secrets.files option to a file in tmp_path (not created here)."""
+    path = tmp_path / "secrets.toml"
+    real_get_option = st.config.get_option
+
+    def fake_get_option(key, *args, **kwargs):
+        if key == "secrets.files":
+            return [str(path)]
+        return real_get_option(key, *args, **kwargs)
+
+    monkeypatch.setattr(st.config, "get_option", fake_get_option)
+    return path
+
+
+def test_secrets_r1_only_strings_are_copied(app_module, monkeypatch, app_logs):
+    fresh_env(monkeypatch, TEST_NUMBER_VAR, TEST_VAR)
+    app_module.load_secrets({TEST_NUMBER_VAR: 5, TEST_VAR: "from-secrets"})  # number first
+    assert os.environ.get(TEST_VAR) == "from-secrets"
+    assert TEST_NUMBER_VAR not in os.environ
+    assert app_logs() == []
+
+
+def test_secrets_r2_app_copies_secrets_on_start(fake_agent, monkeypatch):
+    fake_agent()
+    fresh_env(monkeypatch, TEST_VAR)
+    at = AppTest.from_file(APP_PATH, default_timeout=APP_TIMEOUT_SEC)
+    at.secrets[TEST_VAR] = "from-secrets"
+    at.run()
+    assert not at.exception
+    assert os.environ.get(TEST_VAR) == "from-secrets"
+
+
+def test_secrets_br1_existing_variable_not_overwritten(app_module, monkeypatch, app_logs):
+    monkeypatch.setenv(TEST_VAR, "original")
+    app_module.load_secrets({TEST_VAR: "from-secrets"})
+    assert os.environ[TEST_VAR] == "original"
+    assert app_logs() == []
+
+
+def test_secrets_e1_no_file_logs_nothing(app_module, secrets_path, app_logs):
+    assert not secrets_path.exists()
+    app_module.load_secrets(Secrets())
+    assert app_logs() == []
+
+
+@pytest.mark.parametrize("content", [
+    b'NW_TEST_SECRET = "no closing quote\n',  # valid UTF-8, invalid TOML
+    b'NW_TEST_SECRET = "\xff\xfe"\n',  # bytes that are not UTF-8
+], ids=["bad TOML", "not UTF-8"])
+def test_secrets_i1_broken_file_one_warning(app_module, secrets_path, app_logs, content):
+    secrets_path.write_bytes(content)
+    app_module.load_secrets(Secrets())  # must not raise
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    assert "Could not read secrets" in records[0].getMessage()
+
+
+def test_secrets_br2_error_text_is_masked(app_module, monkeypatch, app_logs):
+    class BrokenSecrets:
+        def items(self):
+            raise RuntimeError(f"bad key {FAKE_KEY}")
+
+    monkeypatch.setenv("NVIDIA_API_KEY", FAKE_KEY)
+    app_module.load_secrets(BrokenSecrets())
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert "RuntimeError: bad key ***" in text
+    assert FAKE_KEY not in text
+    assert records[0].exc_info is None
