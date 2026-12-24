@@ -11,12 +11,21 @@ Run with: pytest
 
 import copy
 import json
+import re
+import socket
+import ssl
 from collections.abc import Callable
 from types import SimpleNamespace
 
 import httpx2
 import pytest
-from openai import AuthenticationError, InternalServerError, RateLimitError
+from openai import (
+    APIConnectionError,
+    AuthenticationError,
+    BadRequestError,
+    InternalServerError,
+    RateLimitError,
+)
 
 from agent.agent import SYSTEM_PROMPT, Agent
 
@@ -268,3 +277,112 @@ def test_authentication_error(make_agent):
     result = agent.ask("Hello")
     assert result.stopped_reason == "error"
     assert "fakeprovider" in result.answer
+
+
+# ---------- result.error never holds the user's words (spec section 4) ----------
+# result.error goes to the app log, and the log must never contain a question.
+# Providers often quote the request in their error text (for example on HTTP 400).
+
+CURRENT_QUESTION = "How much did Maria Anders order in 2023?"  # personal data
+EARLIER_QUESTION = "Show the phone number of Ana Trujillo"  # from the chat history
+HISTORY = [{"role": "user", "content": EARLIER_QUESTION},
+           {"role": "assistant", "content": "Here it is."}]
+ECHO = f"messages: [{EARLIER_QUESTION!r}, {CURRENT_QUESTION!r}]"  # provider quotes the input
+ERROR_CODE = "invalid_request_error"  # a short, fixed code from the provider body
+
+
+def echoing_http_error(cls: type, status: int) -> Exception:
+    """An APIStatusError whose message and body quote both questions, like a real 400."""
+    body = {"message": f"Bad request. {ECHO}", "code": ERROR_CODE, "type": "invalid"}
+    request = httpx2.Request("POST", "https://fake.test/v1/chat/completions")
+    return cls(f"Error code: {status} - {body}",  # how openai builds the message
+               response=httpx2.Response(status, request=request), body=body)
+
+
+def error_body_response() -> SimpleNamespace:
+    """HTTP 200 with no choices and an "error" body that quotes the input."""
+    return SimpleNamespace(choices=[], error={"code": 502, "message": f"Upstream failed. {ECHO}"})
+
+
+def assert_no_question(error: str | None) -> None:
+    assert error
+    assert CURRENT_QUESTION not in error
+    assert EARLIER_QUESTION not in error
+    assert "Maria Anders" not in error
+    assert "Ana Trujillo" not in error
+
+
+@pytest.mark.parametrize("cls, status", [
+    (BadRequestError, 400),
+    (AuthenticationError, 401),
+    (RateLimitError, 429),
+    (InternalServerError, 500),
+], ids=["400", "401", "429 exhausted", "500"])
+def test_status_error_does_not_contain_questions(make_agent, cls, status):
+    agent, _ = make_agent([echoing_http_error(cls, status)])
+    result = agent.ask(CURRENT_QUESTION, history=HISTORY)
+    assert result.stopped_reason in ("error", "rate_limit")
+    assert_no_question(result.error)
+    # Still useful for the log: the type, the HTTP status and the error code.
+    assert cls.__name__ in result.error
+    assert str(status) in result.error
+    assert ERROR_CODE in result.error
+
+
+def test_200_error_body_logs_code_not_questions(make_agent):
+    agent, _ = make_agent([error_body_response()])
+    result = agent.ask(CURRENT_QUESTION, history=HISTORY)
+    assert result.stopped_reason == "error"
+    assert_no_question(result.error)
+    assert "502" in result.error
+
+
+def test_unexpected_exception_has_type_and_place_only(make_agent):
+    agent, _ = make_agent([RuntimeError(f"failed on {ECHO}")])
+    result = agent.ask(CURRENT_QUESTION, history=HISTORY)
+    assert result.stopped_reason == "error"
+    assert_no_question(result.error)
+    assert "RuntimeError" in result.error
+    # file:line of the place that raised (here the fake client in this file).
+    assert re.search(r"test_agent\.py:\d+", result.error)
+
+
+# ---------- connection errors stay useful in the log ----------
+
+def connection_error(root: BaseException) -> APIConnectionError:
+    """An APIConnectionError caused by `root`, chained the way httpx and openai chain it."""
+    request = httpx2.Request("POST", "https://fake.test/v1/chat/completions")
+    try:
+        try:
+            raise root
+        except BaseException as low:
+            raise httpx2.ConnectError(str(low)) from low
+    except httpx2.ConnectError as mid:
+        error = APIConnectionError(request=request)
+        error.__cause__ = mid
+        return error
+
+
+DNS_ROOT = socket.gaierror(11001, "getaddrinfo failed")
+SSL_ROOT = ssl.SSLCertVerificationError(1, "certificate verify failed: self-signed certificate")
+
+
+@pytest.mark.parametrize("root, kind, text", [
+    (DNS_ROOT, "gaierror", "getaddrinfo failed"),
+    (SSL_ROOT, "SSLCertVerificationError", "certificate verify failed"),
+], ids=["DNS", "SSL"])
+def test_connection_error_logs_root_cause(make_agent, root, kind, text):
+    agent, _ = make_agent([connection_error(root)])
+    result = agent.ask("Hello")
+    assert result.stopped_reason == "error"
+    assert "APIConnectionError" in result.error
+    assert kind in result.error
+    assert text in result.error
+
+
+def test_dns_and_ssl_errors_look_different(make_agent):
+    errors = []
+    for root in (DNS_ROOT, SSL_ROOT):
+        agent, _ = make_agent([connection_error(root)])
+        errors.append(agent.ask("Hello").error)
+    assert errors[0] != errors[1]

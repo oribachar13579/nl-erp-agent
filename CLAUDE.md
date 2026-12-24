@@ -19,6 +19,10 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - Errors are handled, never swallowed silently; the user never sees a traceback.
 - UI text is in simple English. The agent answers in the language of the question.
 - Log through the "northwind.app" logger in app.py, and pass error text through hide_keys(). Never log the user's question.
+- Never put free text from the provider (error messages, error bodies) in result.error or the log: it can quote the
+  user's questions. Use only the exception type, HTTP status, error code, the root cause of a connection error,
+  or type and file:line (the helpers in agent/agent.py).
+- A warning that can happen on every Streamlit rerun goes through warn_once() in app.py (once per server process).
 
 ## Structure
 - app.py: Streamlit UI (chat, example buttons, result table, CSV, agent steps).

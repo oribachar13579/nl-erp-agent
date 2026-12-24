@@ -26,8 +26,10 @@ language and gets a correct answer from the Northwind database, without waiting 
 - Errors: rate limit and step limit are shown as a warning; other errors as an error message. The user never sees a traceback.
 - Chat history sent to the model: at most 6 earlier messages, starting with a user message.
   A question whose answer failed is left out together with its answer.
-- Every failed answer is written to the app log (reason, model, number of requests, technical error). The log never contains API keys or the user's question.
-- A missing secrets file is normal (local run). A secrets file that cannot be read is logged as a warning and the app still starts.
+- Every failed answer is written to the app log (reason, model, number of requests, technical error). The log never contains API keys or the user's question, neither the current one nor one from the history.
+  Provider error text may quote the request, so it is never logged. The technical error is only: for an HTTP error, the exception type, HTTP status and error code; for a connection error or timeout, the exception type and the type and message of the root cause (so a DNS error and an SSL error look different); for an HTTP 200 response with an "error" body, its error code; for any other exception, the type and file:line.
+- Key masking also finds a key whose stored value has spaces or a newline around it.
+- A missing secrets file is normal (local run). A secrets file that cannot be read is logged as a warning and the app still starts. Each distinct warning is logged once per server process, not on every rerun.
 - The agent learns the database structure from one list_tables call: every business table with its columns, types, primary keys and foreign keys.
 
 ## 5. Non-functional requirements

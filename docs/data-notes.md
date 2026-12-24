@@ -19,7 +19,8 @@
 - Large tables → `run_select_query` returns at most 50 rows.
 
 ## Strengths (what the agent can answer well)
-- Clear English table/column names → easy for the model to understand after `describe_table`.
+- Clear English table/column names → easy for the model to understand from one `list_tables` call
+  (columns, types and keys of every table). `describe_table` is needed only for sample values or row counts.
 - Well-known database → models write better SQL (but dates here go to 2023, not 1996–1998, so the agent must check the schema).
 - Revenue = `UnitPrice * Quantity * (1 - Discount)` from `Order Details` (historical price at order time).
 - 16K orders over 11 years → meaningful rankings and trends.

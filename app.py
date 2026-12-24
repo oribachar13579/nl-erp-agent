@@ -7,6 +7,7 @@ import itertools
 import json
 import logging
 import os
+import threading
 import traceback
 
 import pandas as pd
@@ -27,10 +28,29 @@ logger = logging.getLogger(LOGGER_NAME)
 
 def hide_keys(text: str) -> str:
     """Replace the value of every *_API_KEY environment variable in text by ***."""
-    keys = {value for name, value in os.environ.items() if name.endswith(API_KEY_SUFFIX) and value}
+    # strip(): a value pasted with spaces or a newline around it is sent (and quoted) without them.
+    keys = {value.strip() for name, value in os.environ.items() if name.endswith(API_KEY_SUFFIX)}
+    keys.discard("")  # replacing "" would put *** between every character
     for key in sorted(keys, key=len, reverse=True):  # longest first: a key may contain another
         text = text.replace(key, KEY_MASK)
     return text
+
+
+@st.cache_resource
+def logged_warnings() -> tuple[set[str], threading.Lock]:
+    """Warnings already logged by this server process, shared by all reruns and sessions."""
+    # Streamlit runs app.py again on every rerun, so a module variable would start empty each time.
+    return set(), threading.Lock()
+
+
+def warn_once(message: str) -> None:
+    """Log a warning the first time this exact text is seen in this server process."""
+    seen, lock = logged_warnings()
+    with lock:  # sessions run in parallel threads
+        if message in seen:
+            return
+        seen.add(message)
+    logger.warning("%s", message)
 
 
 def load_secrets(secrets) -> None:
@@ -42,7 +62,7 @@ def load_secrets(secrets) -> None:
     except Exception as e:
         if isinstance(e, StreamlitSecretNotFoundError) and e.error_id == NO_SECRETS_ERROR_ID:
             return  # no secrets file: normal when running locally
-        logger.warning("Could not read secrets: %s: %s", type(e).__name__, hide_keys(str(e)))
+        warn_once(f"Could not read secrets: {type(e).__name__}: {hide_keys(str(e))}")
 
 
 # On Streamlit Community Cloud the API keys are stored in "Secrets".

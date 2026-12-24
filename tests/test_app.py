@@ -18,14 +18,18 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+import httpx2
 import pytest
 import streamlit as st
+from openai import BadRequestError
 from streamlit.runtime.secrets import Secrets
 from streamlit.testing.v1 import AppTest
 
 import agent.agent
 import agent.tools
+from agent.agent import Agent as RealAgent
 from agent.agent import AgentResult
 
 APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
@@ -87,6 +91,14 @@ def clean_env(monkeypatch):
     st.cache_data.clear()
     yield
     st.cache_data.clear()
+
+
+@pytest.fixture(autouse=True)
+def clean_logged_warnings():
+    """Forget which warnings were logged: in the app it is per process, here per test."""
+    st.cache_resource.clear()
+    yield
+    st.cache_resource.clear()
 
 
 @pytest.fixture
@@ -655,6 +667,69 @@ def test_hide_keys_b2_longest_key_first(app_module, monkeypatch):
         assert app_module.hide_keys("bad key fake-key-123") == "bad key ***"
 
 
+@pytest.mark.parametrize("stored", [
+    f"  {FAKE_KEY}  ",  # spaces around the value, e.g. pasted into Streamlit Secrets
+    f"{FAKE_KEY}\n",  # a newline at the end
+    f"\t{FAKE_KEY}\r\n",  # tab and Windows line end
+], ids=["spaces", "newline", "tab and CRLF"])
+def test_hide_keys_b3_value_with_spaces_or_newline(app_module, monkeypatch, stored):
+    # The provider and the error text use the key without the spaces around it.
+    monkeypatch.setenv("NVIDIA_API_KEY", stored)
+    assert app_module.hide_keys(f"bad key {FAKE_KEY}") == MASKED
+
+
+def test_hide_keys_b4_value_of_only_spaces_leaves_text_unchanged(app_module, monkeypatch):
+    # Stripped, this value is empty: masking "" would put *** between every character.
+    monkeypatch.setenv("NVIDIA_API_KEY", "   ")
+    assert app_module.hide_keys("nothing secret here") == "nothing secret here"
+
+
+# --- the real agent, a provider error that quotes the questions, and the log ---
+
+EARLIER_PRIVATE_QUESTION = "Show the phone number of Ana Trujillo"  # from the chat history
+REAL_AGENT_KEY_ENV = "NW_TEST_AGENT_API_KEY"  # used only by this test, never a real key
+REAL_AGENT_CONFIG = {  # the smallest config the real Agent accepts
+    "agent": {"default_model": "fake", "max_steps": 2, "request_timeout_sec": 1,
+              "max_retries_on_429": 0, "retry_wait_sec": 0, "temperature": 0},
+    "providers": {"fake": {"base_url": "https://fake.test/v1", "api_key_env": REAL_AGENT_KEY_ENV}},
+    "models": {"fake": {"label": "Fake", "provider": "fake", "model": "fake/model"}},
+}
+
+
+def test_log_br3_provider_error_quoting_questions_is_not_logged(app_module, monkeypatch,
+                                                                app_logs):
+    # Like a real HTTP 400: openai puts the whole body, with the quoted input, in the message.
+    body = {"message": f"Bad input: {EARLIER_PRIVATE_QUESTION} | {PRIVATE_QUESTION}",
+            "code": "invalid_request_error"}
+    request = httpx2.Request("POST", "https://fake.test/v1/chat/completions")
+    error = BadRequestError(f"Error code: 400 - {body}",
+                            response=httpx2.Response(400, request=request), body=body)
+
+    def raise_error(**kwargs):
+        raise error
+
+    def make_agent(model_key=None, config=None):
+        real = RealAgent(model_key="fake", config=REAL_AGENT_CONFIG)
+        real.client = SimpleNamespace(chat=SimpleNamespace(
+            completions=SimpleNamespace(create=raise_error)))
+        return real
+
+    monkeypatch.setenv(REAL_AGENT_KEY_ENV, "test-key")
+    monkeypatch.setattr(app_module, "Agent", make_agent)
+    history = [{"role": "user", "content": EARLIER_PRIVATE_QUESTION},
+               {"role": "assistant", "content": "Here it is."}]
+    reply = app_module.run_agent(PRIVATE_QUESTION, history, DEFAULT_MODEL)
+
+    assert reply["status"] == "error"
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    for private in (PRIVATE_QUESTION, EARLIER_PRIVATE_QUESTION,
+                    "maria.anders@example.com", "Ana Trujillo"):
+        assert private not in text
+    assert "400" in text  # the log is still useful
+
+
 # --- load_secrets ---
 
 @pytest.fixture
@@ -714,6 +789,40 @@ def test_secrets_i1_broken_file_one_warning(app_module, secrets_path, app_logs, 
     assert len(records) == 1
     assert records[0].levelno == logging.WARNING
     assert "Could not read secrets" in records[0].getMessage()
+
+
+BROKEN_TOML = b'NW_TEST_SECRET = "no closing quote\n'  # valid UTF-8, invalid TOML
+RERUNS = 3  # Streamlit runs app.py again on every click: the warning must not repeat
+
+
+def test_secrets_br3_broken_file_warns_once_over_reruns(fake_agent, secrets_path, monkeypatch,
+                                                        app_logs):
+    fake_agent()
+    secrets_path.write_bytes(BROKEN_TOML)
+    monkeypatch.setattr(st, "secrets", Secrets())  # a fresh object that reads the broken file
+    at = AppTest.from_file(APP_PATH, default_timeout=APP_TIMEOUT_SEC)
+    for _ in range(RERUNS):
+        at.run()
+        assert not at.exception
+    records = [r for r in app_logs() if "Could not read secrets" in r.getMessage()]
+    assert len(records) == 1
+
+
+def test_secrets_br4_each_distinct_warning_once(app_module, monkeypatch, app_logs):
+    class BrokenSecrets:
+        def __init__(self, text):
+            self.text = text
+
+        def items(self):
+            raise RuntimeError(self.text)
+
+    for _ in range(RERUNS):
+        app_module.load_secrets(BrokenSecrets("first problem"))
+        app_module.load_secrets(BrokenSecrets("second problem"))
+    texts = [r.getMessage() for r in app_logs()]
+    assert len(texts) == 2
+    assert "first problem" in texts[0]
+    assert "second problem" in texts[1]
 
 
 def test_secrets_br2_error_text_is_masked(app_module, monkeypatch, app_logs):

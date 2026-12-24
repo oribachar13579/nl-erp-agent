@@ -5,8 +5,10 @@ Provider, model and limits come from config.toml. API keys come from .env.
 
 import json
 import os
+import re
 import time
 import tomllib
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -128,6 +130,66 @@ class RateLimitExhausted(Exception):
     """Raised when the provider keeps answering 429 after all retries."""
 
 
+# ---------- error text for the log (never the user's words) ----------
+# Provider error text can quote the request, i.e. the user's questions, so it is never
+# copied into result.error. Only fixed facts are kept: type, HTTP status, error code.
+
+SAFE_CODE = re.compile(r"[A-Za-z0-9_.\-]{1,64}")  # a real error code is a short token, not prose
+UNSAFE_CODE = "<not a code>"  # logged when the "code" field holds free text
+MAX_ROOT_CAUSE_CHARS = 200  # enough for an OS/SSL message, short enough for one log line
+MAX_CAUSE_DEPTH = 10  # stop following __cause__ links after this many (guards against loops)
+
+
+def safe_code(code: object) -> str | None:
+    """Return the provider error code if it looks like a code, else a placeholder."""
+    if code is None:
+        return None
+    text = str(code)
+    return text if SAFE_CODE.fullmatch(text) else UNSAFE_CODE
+
+
+def status_error_text(e: APIStatusError) -> str:
+    """Type, HTTP status and error code of a provider error, without its message."""
+    return f"{type(e).__name__} status={e.status_code} code={safe_code(e.code)}"
+
+
+def root_cause(e: BaseException) -> BaseException:
+    """Follow __cause__ (or __context__) to the lowest exception, e.g. a DNS or SSL error."""
+    for _ in range(MAX_CAUSE_DEPTH):
+        nxt = e.__cause__ or e.__context__
+        if nxt is None or nxt is e:
+            break
+        e = nxt
+    return e
+
+
+def connection_error_text(e: APIConnectionError) -> str:
+    """Type of the error plus type and message of its root cause (no request data in it)."""
+    root = root_cause(e)
+    if root is e:
+        return type(e).__name__
+    message = str(root)[:MAX_ROOT_CAUSE_CHARS]
+    return f"{type(e).__name__} root={type(root).__name__}: {message}"
+
+
+def unexpected_error_text(e: BaseException) -> str:
+    """Type and file:line of the place that raised, without the exception message."""
+    frames = traceback.extract_tb(e.__traceback__)
+    if not frames:
+        return type(e).__name__
+    last = frames[-1]
+    return f"{type(e).__name__} at {Path(last.filename).name}:{last.lineno}"
+
+
+def error_body_code(response: object) -> str | None:
+    """The error code from an HTTP 200 response that carries an "error" body, if any."""
+    error = getattr(response, "error", None)
+    if error is None:
+        return None
+    code = error.get("code") if isinstance(error, dict) else getattr(error, "code", None)
+    return safe_code(code)
+
+
 # ---------- config ----------
 
 def load_config() -> dict:
@@ -195,7 +257,7 @@ class Agent:
                     time.sleep(self.retry_wait * (2 ** attempt))
                     continue
                 if e.status_code == 429:
-                    raise RateLimitExhausted(str(e)) from e
+                    raise RateLimitExhausted(status_error_text(e)) from e
                 raise
 
     # ----- run a tool requested by the model -----
@@ -249,8 +311,12 @@ class Agent:
             for _ in range(self.max_steps):
                 response = self._call_model(messages, counter)
                 if not response.choices:
+                    code = error_body_code(response)
+                    detail = "no choices in response"
+                    if code is not None:
+                        detail += f", error body code={code}"
                     return finish("The model returned an empty response. Please try again.",
-                                  "error", "no choices in response")
+                                  "error", detail)
                 message = response.choices[0].message
 
                 # No tool calls -> this is the final answer.
@@ -294,15 +360,16 @@ class Agent:
             )
         except AuthenticationError as e:
             return finish(f"The API key for {self.provider} was rejected. Check {self.api_key_env} in .env.",
-                          "error", str(e))
+                          "error", status_error_text(e))
         except APITimeoutError as e:
-            return finish("The model took too long to respond. Please try again.", "error", str(e))
+            return finish("The model took too long to respond. Please try again.",
+                          "error", connection_error_text(e))
         except APIConnectionError as e:
             return finish("Could not connect to the model provider. Check your internet connection.",
-                          "error", str(e))
+                          "error", connection_error_text(e))
         except APIStatusError as e:
             return finish(f"The model provider returned an error ({e.status_code}). Please try again.",
-                          "error", str(e))
+                          "error", status_error_text(e))
         except Exception as e:  # last resort: never show a traceback to the user
             return finish("Something went wrong while answering. Please try again.",
-                          "error", f"{type(e).__name__}: {e}")
+                          "error", unexpected_error_text(e))
