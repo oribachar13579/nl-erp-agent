@@ -21,13 +21,14 @@ import httpx2
 import pytest
 from openai import (
     APIConnectionError,
+    APITimeoutError,
     AuthenticationError,
     BadRequestError,
     InternalServerError,
     RateLimitError,
 )
 
-from agent.agent import SYSTEM_PROMPT, Agent
+from agent.agent import SYSTEM_PROMPT, UNSAFE_CODE, Agent, safe_code
 
 API_KEY_ENV = "FAKE_AGENT_API_KEY"
 MAX_STEPS = 4
@@ -378,6 +379,47 @@ def test_connection_error_logs_root_cause(make_agent, root, kind, text):
     assert "APIConnectionError" in result.error
     assert kind in result.error
     assert text in result.error
+
+
+def timeout_error(root: BaseException) -> APITimeoutError:
+    """An APITimeoutError caused by `root`, chained through httpx ReadTimeout like the real one."""
+    request = httpx2.Request("POST", "https://fake.test/v1/chat/completions")
+    try:
+        try:
+            raise root
+        except BaseException as low:
+            raise httpx2.ReadTimeout(str(low)) from low
+    except httpx2.ReadTimeout as mid:
+        error = APITimeoutError(request=request)
+        error.__cause__ = mid
+        return error
+
+
+def test_timeout_logs_type_and_root_cause_type(make_agent):
+    agent, _ = make_agent([timeout_error(TimeoutError("The read operation timed out"))])
+    result = agent.ask("Hello")
+    assert result.stopped_reason == "error"
+    assert "APITimeoutError" in result.error
+    assert re.search(r"\bTimeoutError\b", result.error)  # the root cause, not only APITimeoutError
+
+
+FREE_TEXT_CODE = f"Your input {CURRENT_QUESTION!r} is not valid"  # prose in the "code" field
+
+
+def test_safe_code_replaces_free_text_with_placeholder():
+    assert safe_code(FREE_TEXT_CODE) == UNSAFE_CODE
+    assert safe_code("invalid_request_error") == "invalid_request_error"  # a real code is kept
+
+
+def test_free_text_code_is_not_logged(make_agent):
+    body = {"message": "Bad request.", "code": FREE_TEXT_CODE}
+    request = httpx2.Request("POST", "https://fake.test/v1/chat/completions")
+    error = BadRequestError(f"Error code: 400 - {body}",
+                            response=httpx2.Response(400, request=request), body=body)
+    agent, _ = make_agent([error])
+    result = agent.ask(CURRENT_QUESTION, history=HISTORY)
+    assert_no_question(result.error)
+    assert UNSAFE_CODE in result.error
 
 
 def test_dns_and_ssl_errors_look_different(make_agent):

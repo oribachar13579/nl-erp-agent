@@ -164,12 +164,17 @@ def root_cause(e: BaseException) -> BaseException:
 
 
 def connection_error_text(e: APIConnectionError) -> str:
-    """Type of the error plus type and message of its root cause (no request data in it)."""
+    """Type of the error plus the root cause type; its message only for an OSError."""
     root = root_cause(e)
     if root is e:
         return type(e).__name__
-    message = str(root)[:MAX_ROOT_CAUSE_CHARS]
-    return f"{type(e).__name__} root={type(root).__name__}: {message}"
+    text = f"{type(e).__name__} root={type(root).__name__}"
+    # Only OS errors (DNS, SSL, refused, timed out) have messages without request data.
+    # Others may quote it: httpx's LocalProtocolError quotes a bad header, i.e. the API key,
+    # escaped so that hide_keys() cannot find it.
+    if isinstance(root, OSError):
+        text += f": {str(root)[:MAX_ROOT_CAUSE_CHARS]}"
+    return text
 
 
 def unexpected_error_text(e: BaseException) -> str:

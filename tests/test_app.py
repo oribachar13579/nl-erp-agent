@@ -23,7 +23,7 @@ from types import SimpleNamespace
 import httpx2
 import pytest
 import streamlit as st
-from openai import BadRequestError
+from openai import APIConnectionError, BadRequestError
 from streamlit.runtime.secrets import Secrets
 from streamlit.testing.v1 import AppTest
 
@@ -728,6 +728,70 @@ def test_log_br3_provider_error_quoting_questions_is_not_logged(app_module, monk
                     "maria.anders@example.com", "Ana Trujillo"):
         assert private not in text
     assert "400" in text  # the log is still useful
+
+
+KEY_PART_1 = "nvapi-test-0123"  # a made-up key with a line break in the middle,
+KEY_PART_2 = "456789abcdef"  # e.g. pasted badly into Streamlit Secrets
+BROKEN_KEY = f"{KEY_PART_1}\n{KEY_PART_2}"
+
+
+def test_log_br4_key_with_line_break_in_header_error_is_not_logged(app_module, monkeypatch,
+                                                                   app_logs):
+    # httpx refuses the header and quotes it with the line break escaped as \n,
+    # so hide_keys() cannot find the key in the text.
+    header = f"Bearer {BROKEN_KEY}".encode()
+    request = httpx2.Request("POST", "https://fake.test/v1/chat/completions")
+    try:
+        try:
+            raise httpx2.LocalProtocolError(f"Illegal header value {header!r}")
+        except httpx2.LocalProtocolError as low:
+            raise APIConnectionError(request=request) from low
+    except APIConnectionError as e:
+        error = e
+
+    def raise_error(**kwargs):
+        raise error
+
+    def make_agent(model_key=None, config=None):
+        real = RealAgent(model_key="fake", config=REAL_AGENT_CONFIG)
+        real.client = SimpleNamespace(chat=SimpleNamespace(
+            completions=SimpleNamespace(create=raise_error)))
+        return real
+
+    monkeypatch.setenv(REAL_AGENT_KEY_ENV, BROKEN_KEY)
+    monkeypatch.setattr(app_module, "Agent", make_agent)
+    reply = app_module.run_agent("Any question", [], DEFAULT_MODEL)
+
+    assert reply["status"] == "error"
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert KEY_PART_1 not in text
+    assert KEY_PART_2 not in text
+    assert "LocalProtocolError" in text  # the log still says what kind of error it was
+
+
+def test_log_br5_history_is_not_logged_when_agent_crashes(app_module, monkeypatch, app_logs):
+    class CrashingAgent:
+        def __init__(self, model_key=None, config=None):
+            pass
+
+        def ask(self, question, history=None):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(app_module, "Agent", CrashingAgent)
+    history = [{"role": "user", "content": EARLIER_PRIVATE_QUESTION},
+               {"role": "assistant", "content": "Ana Trujillo: (5) 555-4729"}]
+    reply = app_module.run_agent("Any question", history, DEFAULT_MODEL)
+
+    assert reply["status"] == "error"
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert "RuntimeError: boom" in text
+    assert EARLIER_PRIVATE_QUESTION not in text
+    assert "Ana Trujillo" not in text
+    assert "555-4729" not in text
 
 
 # --- load_secrets ---

@@ -22,6 +22,9 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - Never put free text from the provider (error messages, error bodies) in result.error or the log: it can quote the
   user's questions. Use only the exception type, HTTP status, error code, the root cause of a connection error,
   or type and file:line (the helpers in agent/agent.py).
+- For a connection error, log the root cause message only if the root cause is an OSError (DNS, SSL, refused).
+  Any other root cause gets only its type: e.g. httpx's "Illegal header value" quotes the API key with the
+  line break escaped, so hide_keys() cannot find it.
 - A warning that can happen on every Streamlit rerun goes through warn_once() in app.py (once per server process).
 
 ## Structure
