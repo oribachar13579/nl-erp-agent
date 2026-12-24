@@ -6,7 +6,7 @@ All checks below were done on **2026-12-12**. Free-tier terms change often - re-
 
 | Provider | Base URL | Env variable | Free-tier limits (as checked) | Source |
 |---|---|---|---|---|
-| NVIDIA NIM | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | ~40 requests/minute, no daily cap reported; for prototyping/dev use only | NVIDIA developer forums (build.nvidia.com) |
+| NVIDIA NIM | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | ~40 requests/minute according to the forum, varies by model; no daily cap reported; for prototyping/dev use only | NVIDIA developer forums (build.nvidia.com). Limits are not published and not shown in the account (checked 2026-12-19); measured in the evaluation run. |
 | OpenRouter | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | 20 requests/minute, 50 requests/day for `:free` models (1,000/day after a $10+ credit purchase - not planned). Failed requests also count. | OpenRouter docs / help center |
 
 Notes:
@@ -41,6 +41,13 @@ Pass rule: the model requests `describe_table` with `table="Orders"`.
 | OpenRouter | `google/gemma-4-26b-a4b-it:free` | 429 x2 (provider overloaded, 04:41-04:46 Israel time) - retry later | - |
 
 A single passing call shows the model *can* call tools. It says nothing yet about reliability - that is measured in the evaluation (30+ questions, Wilson interval).
+
+## Decisions (2026-12-19)
+
+- Default model: `nemotron-nvidia` (`nvidia/nemotron-3.5-lightning-30b-a3b`) - passed the smoke test in 1.0s and NVIDIA reports no daily cap.
+- Comparison model: `glm-nvidia` (`z-ai/glm-5.3-flash`) - passed, but slower (30.9s).
+- Gemma on OpenRouter (free): not used for now - repeated 429 (provider overloaded).
+- The final choice is made after the evaluation, in the model selection table (weights set before the scores).
 
 ## Other candidates seen (not tested yet)
 
