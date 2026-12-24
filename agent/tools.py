@@ -70,13 +70,33 @@ def _table_names(conn: sqlite3.Connection) -> list[str]:
     return [r[0] for r in rows if r[0] not in HIDDEN_TABLES]
 
 
+def _column_lines(conn: sqlite3.Connection, table: str) -> list[str]:
+    """Describe each column of a table as "<name> <type>[ PK][ FK->Table.Column]"."""
+    info = conn.execute(f"PRAGMA table_info({_quote(table)})").fetchall()
+    fks = conn.execute(f"PRAGMA foreign_key_list({_quote(table)})").fetchall()
+    # PRAGMA foreign_key_list row: (id, seq, table, from, to, on_update, on_delete, match)
+    targets = {fk[3]: f"{fk[2]}.{fk[4]}" for fk in fks}
+    lines = []
+    # PRAGMA table_info row: (cid, name, type, notnull, default, pk); pk > 0 means part of the key
+    for _cid, name, col_type, _notnull, _default, pk in info:
+        line = f"{name} {col_type}"
+        if pk:
+            line += " PK"
+        if name in targets:
+            line += f" FK->{targets[name]}"
+        lines.append(line)
+    return lines
+
+
 # ---------- tools ----------
 
 def list_tables() -> str:
-    """Return the names of the business tables in the database."""
+    """Return every business table with its column lines (name, type, PK, FK)."""
     try:
         with closing(_connect()) as conn:
-            return _to_json({"tables": _table_names(conn)})
+            return _to_json({
+                "tables": {name: _column_lines(conn, name) for name in _table_names(conn)}
+            })
     except Exception as e:
         return _error(f"Could not list tables: {type(e).__name__}: {e}")
 

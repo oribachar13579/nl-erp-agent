@@ -40,7 +40,10 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "list_tables",
-            "description": "List the names of all tables in the Northwind database.",
+            "description": (
+                "List all tables in the Northwind database with their columns, types, "
+                "primary keys (PK) and foreign keys (FK->Table.Column)."
+            ),
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
     },
@@ -49,8 +52,8 @@ TOOL_SCHEMAS = [
         "function": {
             "name": "describe_table",
             "description": (
-                "Get the columns, column types, row count and 3 sample rows of one table. "
-                "Call this before writing a query that uses the table."
+                "Get 3 sample rows, the row count and the column types of one table. "
+                "Use it only when list_tables is not enough, for example to see how values look."
             ),
             "parameters": {
                 "type": "object",
@@ -85,7 +88,7 @@ You are a data assistant for a sales and operations manager at Northwind Traders
 You answer business questions using ONLY the Northwind SQLite database, through your tools.
 
 How to work:
-1. If you do not already know the relevant tables and columns, call list_tables and describe_table first. Never guess table or column names.
+1. If you do not already know the tables and columns, call list_tables first: it returns every table with its columns, types and keys. Never guess table or column names. Call describe_table only when you need sample values or the row count of one table.
 2. Write one SQLite SELECT query and run it with run_select_query.
 3. If the tool returns an error, read it, fix the query and try again.
 4. Answer only from tool results. Never invent numbers.
@@ -93,7 +96,7 @@ How to work:
 Database facts:
 - The table "Order Details" has a space in its name: in SQL, always write it in double quotes. When you call describe_table, pass the plain name: Order Details.
 - Revenue of an order line = UnitPrice * Quantity * (1 - Discount), from "Order Details".
-- Order dates run from 2012-07-10 to 2023-10-28. Relative periods such as "last year" or "last quarter" are relative to 2023-10-28 (the latest order date), not to today. Always state the date range you used.
+- Order dates run from 2012-07-10 to 2023-10-28. Relative periods are relative to 2023-10-28 (the latest order date), not to today. Use exactly these ranges, including both dates: "last year" = 2022-10-29 to 2023-10-28; "last quarter" = 2023-07-01 to 2023-09-30 (the last full quarter); "last month" = 2023-09-01 to 2023-09-30 (the last full month). Always state the date range you used.
 - Dates are stored as text like '2023-10-28 00:09:48'. Use strftime() or string comparison.
 - Because dates include a time, for an end date compare with the NEXT day: OrderDate < '2023-10-29' (not OrderDate <= '2023-10-28', which misses orders on the last day).
 - There is no product cost column, so profit and margin cannot be calculated.

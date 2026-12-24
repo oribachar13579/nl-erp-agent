@@ -8,7 +8,8 @@ no server besides Streamlit. Course final project (Vibe Coding).
 
 ## Stack
 - Python 3.12. Dependencies are pinned in requirements.txt (app) and
-  requirements-dev.txt (pytest, ruff). Do not add dependencies without asking first.
+  requirements-dev.txt (pytest, ruff, httpx2 for tests).
+  Do not add dependencies without asking first.
 - OpenAI-compatible client. Provider, model and limits come from config.toml;
   API keys come from .env locally and from Streamlit Secrets in the cloud.
 
@@ -17,13 +18,16 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - Every constant has a name and a comment that says why (no unexplained numbers).
 - Errors are handled, never swallowed silently; the user never sees a traceback.
 - UI text is in simple English. The agent answers in the language of the question.
+- Log through the "northwind.app" logger in app.py, and pass error text through hide_keys(). Never log the user's question.
 
 ## Structure
 - app.py: Streamlit UI (chat, example buttons, result table, CSV, agent steps).
 - agent/agent.py: the agent loop (plan -> act -> observe), system prompt, retries.
 - agent/tools.py: exactly 3 tools: list_tables, describe_table, run_select_query.
+- list_tables also returns the columns, types and keys of every table; describe_table adds sample rows and the row count.
 - config.toml: models, providers, max_steps, timeouts.
 - data/northwind.db: the database (read-only).
+- docs/spec.md: the specification (what the app must do). docs/: use case, data notes, model candidates.
 - tests/: pytest tests. scripts/: helper scripts.
 
 ## Do / Don't
@@ -34,9 +38,14 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - Change only the files the task asks for. Say so before touching any other file.
 - Do not change or delete existing tests to make them pass. If a test fails,
   stop and report it.
+- Do not change the app's behavior, the tools or the config.toml keys without
+  saying that docs/spec.md and this file must be updated too.
 
 ## Testing
 - Run `pytest` and `ruff check .` before saying a task is done. Both must pass.
-- Expected values in tests come from the spec or from manual DB checks,
+- Run them with the project's virtual environment, not a global Python. On Windows:
+  `.\.venv\Scripts\python -m pytest` and `.\.venv\Scripts\ruff check .`
+  (a plain `pytest` can pick up Anaconda, which does not have the project's packages).
+- Expected values in tests come from docs/spec.md or from manual DB checks,
   never from running the code under test.
 - Tests must not call a real model: use a fake client instead.

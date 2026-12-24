@@ -3,21 +3,52 @@
 Run locally:  streamlit run app.py
 """
 
+import itertools
 import json
+import logging
 import os
+import traceback
 
 import pandas as pd
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
+
+LOGGER_NAME = "northwind.app"  # one named logger for the whole app (CLAUDE.md rule)
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"  # time, level, logger, message
+API_KEY_SUFFIX = "_API_KEY"  # every provider key in config.toml is named like NVIDIA_API_KEY
+KEY_MASK = "***"  # what a key value is replaced by in logs
+# Streamlit raises StreamlitSecretNotFoundError both for a missing and for a broken secrets file.
+# Only a missing file (normal when running locally) has this error_id.
+NO_SECRETS_ERROR_ID = "no-secrets-found"
+
+logging.basicConfig(level=logging.WARNING, format=LOG_FORMAT)
+logger = logging.getLogger(LOGGER_NAME)
+
+
+def hide_keys(text: str) -> str:
+    """Replace the value of every *_API_KEY environment variable in text by ***."""
+    keys = {value for name, value in os.environ.items() if name.endswith(API_KEY_SUFFIX) and value}
+    for key in sorted(keys, key=len, reverse=True):  # longest first: a key may contain another
+        text = text.replace(key, KEY_MASK)
+    return text
+
+
+def load_secrets(secrets) -> None:
+    """Copy string secrets into environment variables, without overwriting existing ones."""
+    try:
+        for name, value in secrets.items():
+            if isinstance(value, str):
+                os.environ.setdefault(name, value)
+    except Exception as e:
+        if isinstance(e, StreamlitSecretNotFoundError) and e.error_id == NO_SECRETS_ERROR_ID:
+            return  # no secrets file: normal when running locally
+        logger.warning("Could not read secrets: %s: %s", type(e).__name__, hide_keys(str(e)))
+
 
 # On Streamlit Community Cloud the API keys are stored in "Secrets".
 # Copy them into environment variables BEFORE the agent is imported,
 # so os.getenv() finds them. Locally there are no secrets and the keys come from .env.
-try:
-    for _name, _value in st.secrets.items():
-        if isinstance(_value, str):
-            os.environ.setdefault(_name, _value)
-except Exception:
-    pass  # no secrets file (normal when running locally)
+load_secrets(st.secrets)
 
 from agent.agent import Agent, available_models, load_config  # noqa: E402
 from agent.tools import list_tables  # noqa: E402
@@ -64,9 +95,10 @@ def get_default_model() -> str:
 
 
 @st.cache_data
-def get_tables() -> list:
+def get_tables() -> list[str]:
+    """Return the table names for the sidebar (list_tables also returns columns, not shown here)."""
     data = json.loads(list_tables())
-    return data.get("tables", [])
+    return list(data.get("tables", {}))
 
 
 # ---------- helpers ----------
@@ -99,6 +131,20 @@ def unique_columns(columns: list) -> list:
     return result
 
 
+def build_history(messages: list, limit: int = HISTORY_LIMIT) -> list:
+    """Last `limit` messages of successful (question, answer) pairs, starting with a question."""
+    history = []
+    for question, answer in itertools.pairwise(messages):
+        if (question["role"] == "user" and answer["role"] == "assistant"
+                and answer.get("status") == "answer"):
+            history += [{"role": "user", "content": question["content"]},
+                        {"role": "assistant", "content": answer["content"]}]
+    history = history[-limit:] if limit > 0 else []  # [-0:] would return everything
+    if history and history[0]["role"] == "assistant":
+        history = history[1:]  # spec: history starts with a user message
+    return history
+
+
 def show_value(value, expanded: bool):
     if isinstance(value, (dict, list)):
         st.json(value, expanded=expanded)
@@ -111,11 +157,19 @@ def run_agent(question: str, history: list, model_key: str) -> dict:
     try:
         result = Agent(model_key=model_key).ask(question, history=history)
     except Exception:
+        # Not logger.exception / exc_info: those would print the traceback with keys unmasked.
+        logger.error("Agent crashed (model=%s):\n%s",
+                     model_key, hide_keys(traceback.format_exc()))
         return {
             "role": "assistant",
             "content": "Something went wrong while starting the assistant. Please try again.",
             "status": "error", "steps": [], "requests": 0, "elapsed": 0.0, "model": model_key,
         }
+    if result.stopped_reason != "answer":
+        # The question is never logged: it may hold personal data.
+        logger.warning("Answer failed: reason=%s model=%s requests=%s error=%s",
+                       result.stopped_reason, result.model, result.requests,
+                       hide_keys(str(result.error)))
     return {
         "role": "assistant",
         "content": result.answer,
@@ -234,12 +288,8 @@ for i, msg in enumerate(st.session_state.messages):
 question = st.chat_input("Ask a question about the data...") or clicked
 
 if question:
-    # Earlier messages for context. Failed answers are left out.
-    history = [
-        {"role": m["role"], "content": m["content"]}
-        for m in st.session_state.messages
-        if m["role"] == "user" or m.get("status") == "answer"
-    ][-HISTORY_LIMIT:]
+    # Earlier messages for context (spec section 4): a failed answer is left out together with its question.
+    history = build_history(st.session_state.messages)
 
     st.session_state.messages.append({"role": "user", "content": question})
     with st.chat_message("user"):

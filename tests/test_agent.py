@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import httpx2
 import pytest
-from openai import AuthenticationError, RateLimitError
+from openai import AuthenticationError, InternalServerError, RateLimitError
 
 from agent.agent import SYSTEM_PROMPT, Agent
 
@@ -196,6 +196,22 @@ def test_one_429_then_answer(make_agent):
     assert result.requests == 2
 
 
+def test_one_503_then_answer(make_agent):
+    # 503 = provider overloaded. It is retried like 429.
+    agent, _ = make_agent([http_error(InternalServerError, 503), answer("ok")])
+    result = agent.ask("Hello")
+    assert result.stopped_reason == "answer"
+    assert result.answer == "ok"
+    assert result.requests == 2
+
+
+def test_503_exhausted_is_an_error(make_agent):
+    agent, _ = make_agent([http_error(InternalServerError, 503)])  # repeats forever
+    result = agent.ask("Hello")
+    assert result.stopped_reason == "error"
+    assert result.requests == MAX_RETRIES + 1
+
+
 def test_missing_api_key(monkeypatch):
     monkeypatch.delenv(API_KEY_ENV, raising=False)
     agent = Agent(model_key="fake-model", config=TEST_CONFIG)
@@ -226,12 +242,25 @@ def test_history_order(make_agent):
     assert [m["content"] for m in messages] == [SYSTEM_PROMPT, "q1", "a1", "q2"]
 
 
+# Spec, section 4: without exact ranges the same question can get different answers.
+@pytest.mark.parametrize("period", [
+    '"last year" = 2022-10-29 to 2023-10-28',
+    '"last quarter" = 2023-07-01 to 2023-09-30',
+    '"last month" = 2023-09-01 to 2023-09-30',
+])
+def test_system_prompt_defines_relative_periods(period):
+    assert period in SYSTEM_PROMPT
+
+
 def test_unexpected_exception(make_agent):
     agent, _ = make_agent([RuntimeError("boom")])
     result = agent.ask("Hello")
     assert result.stopped_reason == "error"
     assert "Traceback" not in result.answer
     assert "boom" not in result.answer
+    # Not only what is missing: the user gets a real message that says what to do.
+    assert result.answer.strip()
+    assert "try again" in result.answer.lower()
 
 
 def test_authentication_error(make_agent):
