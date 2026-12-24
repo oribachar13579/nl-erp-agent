@@ -19,7 +19,7 @@ language and gets a correct answer from the Northwind database, without waiting 
 - Orders from 2012-07-10 to 2023-10-28. No product cost column.
 
 ## 4. Behavior
-- Relative periods ("last year", "last quarter") are relative to 2023-10-28, and the answer states the date range.
+- Relative periods are relative to 2023-10-28, and the answer states the date range. Both dates are included: "last year" = 2022-10-29 to 2023-10-28; "last quarter" = 2023-07-01 to 2023-09-30 (the last full quarter); "last month" = 2023-09-01 to 2023-09-30 (the last full month).
 - Ambiguous term: state the assumption, or ask one short question.
 - The database cannot answer (for example profit): say which information is missing. Never guess numbers.
 - Request to add, change or delete data: refuse.

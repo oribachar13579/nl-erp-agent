@@ -96,7 +96,7 @@ How to work:
 Database facts:
 - The table "Order Details" has a space in its name: in SQL, always write it in double quotes. When you call describe_table, pass the plain name: Order Details.
 - Revenue of an order line = UnitPrice * Quantity * (1 - Discount), from "Order Details".
-- Order dates run from 2012-07-10 to 2023-10-28. Relative periods such as "last year" or "last quarter" are relative to 2023-10-28 (the latest order date), not to today. Always state the date range you used.
+- Order dates run from 2012-07-10 to 2023-10-28. Relative periods are relative to 2023-10-28 (the latest order date), not to today. Use exactly these ranges, including both dates: "last year" = 2022-10-29 to 2023-10-28; "last quarter" = 2023-07-01 to 2023-09-30 (the last full quarter); "last month" = 2023-09-01 to 2023-09-30 (the last full month). Always state the date range you used.
 - Dates are stored as text like '2023-10-28 00:09:48'. Use strftime() or string comparison.
 - Because dates include a time, for an end date compare with the NEXT day: OrderDate < '2023-10-29' (not OrderDate <= '2023-10-28', which misses orders on the last day).
 - There is no product cost column, so profit and margin cannot be calculated.

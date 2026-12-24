@@ -242,6 +242,16 @@ def test_history_order(make_agent):
     assert [m["content"] for m in messages] == [SYSTEM_PROMPT, "q1", "a1", "q2"]
 
 
+# Spec, section 4: without exact ranges the same question can get different answers.
+@pytest.mark.parametrize("period", [
+    '"last year" = 2022-10-29 to 2023-10-28',
+    '"last quarter" = 2023-07-01 to 2023-09-30',
+    '"last month" = 2023-09-01 to 2023-09-30',
+])
+def test_system_prompt_defines_relative_periods(period):
+    assert period in SYSTEM_PROMPT
+
+
 def test_unexpected_exception(make_agent):
     agent, _ = make_agent([RuntimeError("boom")])
     result = agent.ask("Hello")
