@@ -13,6 +13,7 @@
 - Dates include a time part (e.g. `2012-07-10 15:40:46`) – compare dates carefully.
 - `Products` has no cost column → profit / margin questions cannot be answered.
 - `CustomerDemographics` and `CustomerCustomerDemo` are empty → customer-type questions return nothing.
+- Two customers share the CompanyName `IT` (CustomerID `VALON` and `Val2 ` with a trailing space), and both have no Country or City → group and count by `CustomerID`, not by name.
 - Table name `Order Details` contains a space → must be quoted in SQL (`"Order Details"`).
 - `sqlite_sequence` is an internal table → hide it in `list_tables`.
 - `Picture` / `Photo` are binary columns → skip them in `describe_table` sample rows.
