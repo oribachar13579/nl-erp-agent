@@ -6,9 +6,11 @@ Provider, model and limits come from config.toml. API keys come from .env.
 import json
 import os
 import re
+import sqlite3
 import time
 import tomllib
 import traceback
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from openai import (
     OpenAI,
 )
 
+from agent import tools
 from agent.tools import describe_table, list_tables, run_select_query
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,6 +112,7 @@ Rules:
 - You have read-only access. If asked to add, change or delete data, refuse and say so.
 - If the database cannot answer the question, say which information is missing. Do not guess.
 - If a term is ambiguous (for example "big customer"), state the assumption you used, or ask one short clarifying question.
+- Give every result column a clear, unique name that says what it holds. For example, write AS "Customer name" and AS "Employee name" instead of two columns called Name.
 - Answer in the same language as the user's question. Be short: one to three sentences with the key numbers. Do not repeat the SQL in your answer; the app shows it.
 """
 
@@ -122,6 +126,7 @@ class AgentResult:
     requests: int = 0                            # model requests sent, including retries
     stopped_reason: str = "answer"               # answer | max_steps | rate_limit | error
     error: str | None = None                     # technical detail for logs, not for the user
+    db_errors: list = field(default_factory=list)  # ["tool: ErrorType"] when the DB failed, for logs
     model: str = ""
     elapsed_sec: float = 0.0
 
@@ -186,6 +191,18 @@ def unexpected_error_text(e: BaseException) -> str:
     return f"{type(e).__name__} at {Path(last.filename).name}:{last.lineno}"
 
 
+def database_error_type() -> str | None:
+    """The error type if the database file cannot be opened and read, else None."""
+    # A tool's error text holds the file path and the model's SQL, so it is never logged.
+    # Opening the database again tells a missing or broken file apart from a SQL mistake.
+    try:
+        with closing(tools._connect()) as conn:  # _connect raises FileNotFoundError for a missing file
+            conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
+    except (OSError, sqlite3.Error) as e:
+        return type(e).__name__
+    return None
+
+
 def error_body_code(response: object) -> str | None:
     """The error code from an HTTP 200 response that carries an "error" body, if any."""
     error = getattr(response, "error", None)
@@ -197,15 +214,31 @@ def error_body_code(response: object) -> str | None:
 
 # ---------- config ----------
 
+class ConfigError(ValueError):
+    """config.toml is valid TOML but has the wrong structure (e.g. [models] is text or empty)."""
+
+
 def load_config() -> dict:
     with open(CONFIG_PATH, "rb") as f:
         return tomllib.load(f)
 
 
+def config_table(config: dict, name: str) -> dict:
+    """Return the [name] section of the config; raise ConfigError if it is not a non-empty table."""
+    table = config[name]  # KeyError when the section is missing
+    if not isinstance(table, dict) or not table:
+        raise ConfigError(f"[{name}] must be a table with at least one entry")
+    return table
+
+
 def available_models(config: dict | None = None) -> dict:
     """Return {model_key: label}, for the app's model selector."""
     config = config or load_config()
-    return {key: m.get("label", key) for key, m in config["models"].items()}
+    models = config_table(config, "models")
+    for key, m in models.items():
+        if not isinstance(m, dict):
+            raise ConfigError(f"[models.{key}] must be a table")
+    return {key: m.get("label", key) for key, m in models.items()}
 
 
 # ---------- the agent ----------
@@ -287,6 +320,19 @@ class Agent:
         except TypeError as e:  # wrong or missing argument names
             return arguments, json.dumps({"error": f"Wrong arguments for {name}: {e}"})
 
+    @staticmethod
+    def _note_db_error(name: str, result: str, db_errors: list) -> None:
+        """If a real tool failed because the database cannot be read, add "name: ErrorType"."""
+        if name not in TOOL_FUNCTIONS:
+            return  # the error came from _run_tool (unknown tool), not from the database
+        data = json.loads(result)  # our tools and _run_tool always return JSON
+        if not (isinstance(data, dict) and "error" in data):
+            return
+        error_type = database_error_type()  # None: the DB is fine, e.g. a normal SQL mistake
+        entry = f"{name}: {error_type}"
+        if error_type is not None and entry not in db_errors:
+            db_errors.append(entry)
+
     # ----- the loop -----
 
     def ask(self, question: str, history: list | None = None) -> AgentResult:
@@ -294,11 +340,12 @@ class Agent:
         start = time.monotonic()
         counter = [0]  # a list, so _call_model can update it
         steps: list = []
+        db_errors: list = []  # filled by _note_db_error
 
         def finish(answer, reason="answer", error=None) -> AgentResult:
             return AgentResult(
                 answer=answer, steps=steps, requests=counter[0], stopped_reason=reason,
-                error=error, model=self.model_key,
+                error=error, db_errors=db_errors, model=self.model_key,
                 elapsed_sec=round(time.monotonic() - start, 2),
             )
 
@@ -350,6 +397,7 @@ class Agent:
                     arguments, result = self._run_tool(tc.function.name, tc.function.arguments)
                     steps.append({"tool": tc.function.name, "arguments": arguments, "result": result})
                     messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
+                    self._note_db_error(tc.function.name, result, db_errors)
 
             return finish(
                 f"I could not finish within {self.max_steps} steps. "
