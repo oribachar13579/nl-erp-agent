@@ -262,6 +262,14 @@ def test_system_prompt_defines_relative_periods(period):
     assert period in SYSTEM_PROMPT
 
 
+# Decided by us: duplicate or vague column names make the result table hard to read.
+COLUMN_NAME_RULE = "Give every result column a clear, unique name that says what it holds"
+
+
+def test_system_prompt_asks_for_clear_unique_column_names():
+    assert COLUMN_NAME_RULE in SYSTEM_PROMPT
+
+
 def test_unexpected_exception(make_agent):
     agent, _ = make_agent([RuntimeError("boom")])
     result = agent.ask("Hello")

@@ -8,11 +8,12 @@ import json
 import logging
 import os
 import threading
+import tomllib
 import traceback
 
 import pandas as pd
 import streamlit as st
-from streamlit.errors import StreamlitSecretNotFoundError
+from streamlit.errors import StreamlitDataframeConversionError, StreamlitSecretNotFoundError
 
 LOGGER_NAME = "northwind.app"  # one named logger for the whole app (CLAUDE.md rule)
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"  # time, level, logger, message
@@ -43,14 +44,19 @@ def logged_warnings() -> tuple[set[str], threading.Lock]:
     return set(), threading.Lock()
 
 
-def warn_once(message: str) -> None:
-    """Log a warning the first time this exact text is seen in this server process."""
+def log_once(level: int, message: str) -> None:
+    """Log a message at level the first time this exact text is seen in this server process."""
     seen, lock = logged_warnings()
     with lock:  # sessions run in parallel threads
         if message in seen:
             return
         seen.add(message)
-    logger.warning("%s", message)
+    logger.log(level, "%s", message)
+
+
+def warn_once(message: str) -> None:
+    """Log a warning the first time this exact text is seen in this server process."""
+    log_once(logging.WARNING, message)
 
 
 def load_secrets(secrets) -> None:
@@ -70,10 +76,18 @@ def load_secrets(secrets) -> None:
 # so os.getenv() finds them. Locally there are no secrets and the keys come from .env.
 load_secrets(st.secrets)
 
-from agent.agent import Agent, available_models, load_config  # noqa: E402
+from agent.agent import (  # noqa: E402
+    Agent,
+    ConfigError,
+    available_models,
+    config_table,
+    database_error_type,
+    load_config,
+)
 from agent.tools import list_tables  # noqa: E402
 
 HISTORY_LIMIT = 6  # how many earlier chat messages are sent to the model
+TABLE_ERROR = "The result table could not be displayed."  # shown instead of a table that fails to draw
 
 EXAMPLES = [
     ("Top 5 customers (last year)", "Who are the top 5 customers by revenue in the last year?"),
@@ -111,13 +125,20 @@ def get_models() -> dict:
 
 @st.cache_data
 def get_default_model() -> str:
-    return os.getenv("MODEL_NAME") or load_config()["agent"]["default_model"]
+    default = config_table(load_config(), "agent")["default_model"]  # read even with MODEL_NAME
+    return os.getenv("MODEL_NAME") or default
+
+
+class TablesUnavailable(Exception):
+    """list_tables returned an error. Raised, not returned, so st.cache_data does not keep it."""
 
 
 @st.cache_data
 def get_tables() -> list[str]:
     """Return the table names for the sidebar (list_tables also returns columns, not shown here)."""
     data = json.loads(list_tables())
+    if "error" in data:
+        raise TablesUnavailable
     return list(data.get("tables", {}))
 
 
@@ -143,11 +164,21 @@ def last_query_result(steps: list):
 
 def unique_columns(columns: list) -> list:
     """Make column names unique (e.g. two 'Name' columns -> 'Name', 'Name_2')."""
-    seen = {}
+    taken = set(columns)  # a new name must not clash with any original name, earlier or later
+    kept = set()  # originals already used once: the first one keeps its name
+    last_suffix = {}  # highest suffix tried per name, so the search does not start over
     result = []
     for col in columns:
-        seen[col] = seen.get(col, 0) + 1
-        result.append(col if seen[col] == 1 else f"{col}_{seen[col]}")
+        if col not in kept:
+            kept.add(col)
+            result.append(col)
+            continue
+        n = last_suffix.get(col, 1) + 1
+        while f"{col}_{n}" in taken:
+            n += 1
+        last_suffix[col] = n
+        taken.add(f"{col}_{n}")
+        result.append(f"{col}_{n}")
     return result
 
 
@@ -190,6 +221,10 @@ def run_agent(question: str, history: list, model_key: str) -> dict:
         logger.warning("Answer failed: reason=%s model=%s requests=%s error=%s",
                        result.stopped_reason, result.model, result.requests,
                        hide_keys(str(result.error)))
+    if result.db_errors:
+        # Only tool names and error types: never the question, the SQL or the file path.
+        logger.error("Database problem in tools: %s (model=%s)",
+                     hide_keys(", ".join(result.db_errors)), result.model)
     return {
         "role": "assistant",
         "content": result.answer,
@@ -216,7 +251,12 @@ def show_answer(msg: dict, index: int):
     data = last_query_result(msg["steps"])
     if data and data["rows"]:
         df = pd.DataFrame(data["rows"], columns=unique_columns(data["columns"]))
-        st.dataframe(df, hide_index=True)
+        try:
+            st.dataframe(df, hide_index=True)
+        except StreamlitDataframeConversionError as e:  # e.g. an integer too big for the table
+            # Type only: the message can quote the data. Drawn again on every rerun, so log once.
+            log_once(logging.WARNING, f"Could not draw the result table: {type(e).__name__}")
+            st.warning(TABLE_ERROR)
         if data.get("truncated"):
             st.caption("Showing the first 50 rows only.")
         st.download_button(
@@ -249,15 +289,26 @@ def show_answer(msg: dict, index: int):
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
+# config.toml missing, not UTF-8, not valid TOML, without a needed section or key,
+# or with a section that is not a table or is empty (ConfigError).
+# st.cache_data does not cache an exception, so a fixed file works on the next page load.
+CONFIG_ERRORS = (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, KeyError, ConfigError)
+try:
+    models = get_models()
+    default = get_default_model()
+except CONFIG_ERRORS as e:
+    log_once(logging.ERROR, f"Could not use config.toml: {type(e).__name__}: {hide_keys(str(e))}")
+    st.error("The app is not available right now.\n\n"
+             "There is a problem with its settings. Please try again later.")
+    st.stop()
+
 
 # ---------- sidebar ----------
 
 with st.sidebar:
     st.header("Settings")
 
-    models = get_models()
     keys = list(models)
-    default = get_default_model()
     model_key = st.selectbox(
         "Model",
         options=keys,
@@ -272,7 +323,13 @@ with st.sidebar:
 
     st.divider()
     st.subheader("Tables you can ask about")
-    tables = get_tables()
+    try:
+        tables = get_tables()
+    except TablesUnavailable:
+        # The tool's error text holds the file path, so only the error type is logged.
+        log_once(logging.ERROR, "Could not load the table list: "
+                 f"database error={database_error_type() or 'none (the database opens)'}")
+        tables = []
     if tables:
         st.markdown("\n".join(f"- {t}" for t in tables))
     else:

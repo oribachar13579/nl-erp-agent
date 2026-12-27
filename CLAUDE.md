@@ -25,7 +25,11 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - For a connection error, log the root cause message only if the root cause is an OSError (DNS, SSL, refused).
   Any other root cause gets only its type: e.g. httpx's "Illegal header value" quotes the API key with the
   line break escaped, so hide_keys() cannot find it.
-- A warning that can happen on every Streamlit rerun goes through warn_once() in app.py (once per server process).
+- A warning or error that can happen on every Streamlit rerun goes through warn_once() or log_once() in app.py
+  (once per server process).
+- Never log a tool's error text: it holds the database file path and the model's SQL. To log a database
+  failure, use only the tool name and the type from database_error_type() in agent/agent.py.
+- Never log the data of a result table, only the error type.
 
 ## Structure
 - app.py: Streamlit UI (chat, example buttons, result table, CSV, agent steps).

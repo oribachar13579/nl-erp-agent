@@ -902,3 +902,250 @@ def test_secrets_br2_error_text_is_masked(app_module, monkeypatch, app_logs):
     assert "RuntimeError: bad key ***" in text
     assert FAKE_KEY not in text
     assert records[0].exc_info is None
+
+
+# ---------- 17: config.toml problems ----------
+
+REAL_CONFIG = Path(APP_PATH).parent / "config.toml"  # only read (copied), never changed
+CONFIG_ERROR_LINES = [  # decided by us: the exact text the page shows when config.toml is bad
+    "The app is not available right now.",
+    "There is a problem with its settings. Please try again later.",
+]
+CONFIG_PROBLEMS = {  # file content for each problem; None means the file does not exist
+    "missing": None,
+    "not valid TOML": b'[agent]\ndefault_model = "no closing quote\n',
+    "no [models] section": b'[agent]\ndefault_model = "nemotron-nvidia"\n',
+}
+
+
+@pytest.fixture
+def config_path(monkeypatch, tmp_path) -> Path:
+    """Point the app's config.toml to a file in tmp_path (not created here)."""
+    path = tmp_path / "config.toml"
+    monkeypatch.setattr(agent.agent, "CONFIG_PATH", path)
+    return path
+
+
+def write_config(path: Path, content: bytes | None) -> None:
+    """Write content to the config file; None leaves it missing."""
+    if content is not None:
+        path.write_bytes(content)
+
+
+def assert_config_error_page(at: AppTest) -> None:
+    """The settings error message is shown, with no traceback and no chat input."""
+    assert_no_traceback(at)
+    texts = page_texts(at)
+    for line in CONFIG_ERROR_LINES:
+        assert any(line in t for t in texts), f"missing on the page: {line!r}"
+    assert len(at.chat_input) == 0
+
+
+@pytest.mark.parametrize("problem", list(CONFIG_PROBLEMS))
+def test_config_i1_bad_config_shows_friendly_message(fake_agent, config_path, problem):
+    fake_agent()
+    write_config(config_path, CONFIG_PROBLEMS[problem])
+    at = start_app()
+    assert_config_error_page(at)
+
+
+def test_config_i2_missing_config_logs_one_error_over_reruns(fake_agent, config_path, app_logs):
+    fake_agent()
+    assert not config_path.exists()
+    at = AppTest.from_file(APP_PATH, default_timeout=APP_TIMEOUT_SEC)
+    for _ in range(RERUNS):
+        at.run()
+    errors = [r for r in app_logs() if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+
+
+def test_config_r1_valid_config_opens_normally(fake_agent, config_path):
+    fake_agent()
+    config_path.write_bytes(REAL_CONFIG.read_bytes())
+    at = start_app()
+    assert_no_traceback(at)
+    assert len(at.chat_input) == 1
+    texts = page_texts(at)
+    for line in CONFIG_ERROR_LINES:
+        assert not any(line in t for t in texts)
+
+
+# ---------- 18: more config.toml problems (same friendly page as section 17) ----------
+
+AGENT_SECTION = (  # a valid [agent] section, so only the problem under test is wrong
+    b'[agent]\ndefault_model = "nemotron-nvidia"\nmax_steps = 8\nrequest_timeout_sec = 60\n'
+    b'max_retries_on_429 = 3\nretry_wait_sec = 5\ntemperature = 0\n'
+)
+PROVIDERS_SECTION = (  # a valid provider, so only the problem under test is wrong
+    b'[providers.nvidia]\nbase_url = "https://fake.test/v1"\napi_key_env = "NVIDIA_API_KEY"\n'
+)
+MODELS_SECTION = (  # one valid model, so only the problem under test is wrong
+    b'[models.nemotron-nvidia]\nlabel = "Nemotron"\nprovider = "nvidia"\nmodel = "fake/model"\n'
+)
+MORE_CONFIG_PROBLEMS = {  # file content for each problem
+    # The real, valid config, but saved as UTF-16 (with BOM) instead of UTF-8.
+    "saved as UTF-16": REAL_CONFIG.read_text(encoding="utf-8").encode("utf-16"),
+    # TOML: a top-level key must come before the first [section].
+    "models is text": b'models = "nemotron-nvidia"\n' + AGENT_SECTION + PROVIDERS_SECTION,
+    "agent is text": b'agent = "nemotron-nvidia"\n' + PROVIDERS_SECTION + MODELS_SECTION,
+    "empty [models] section": AGENT_SECTION + PROVIDERS_SECTION + b"[models]\n",
+}
+
+
+@pytest.mark.parametrize("problem", list(MORE_CONFIG_PROBLEMS))
+def test_config_i3_more_bad_configs_show_friendly_message(fake_agent, config_path, problem):
+    fake_agent()
+    write_config(config_path, MORE_CONFIG_PROBLEMS[problem])
+    at = start_app()
+    assert_config_error_page(at)
+
+
+# ---------- 19: unique_columns fallback (decided by us) ----------
+
+@pytest.mark.parametrize("columns, expected", [
+    (["Name", "Name", "Name"], ["Name", "Name_2", "Name_3"]),
+    (["City", "Country"], ["City", "Country"]),
+    ([], []),
+    # A real column is already called Name_2, so the second Name must skip to Name_3.
+    (["Name", "Name", "Name_2"], ["Name", "Name_3", "Name_2"]),
+], ids=["three Name", "already unique", "empty", "suffix already taken"])
+def test_unique_columns_fallback(app_module, columns, expected):
+    assert app_module.unique_columns(columns) == expected
+
+
+# ---------- 20: a result table that cannot be drawn ----------
+
+TABLE_ERROR = "The result table could not be displayed."  # decided by us
+HUGE_INT = 2**70  # bigger than a 64-bit integer: the table library cannot convert it
+HUGE_ANSWER = "The biggest number is very large."
+
+
+def test_table_that_cannot_be_drawn_shows_message(fake_agent):
+    fake_agent(make_result(HUGE_ANSWER, [query_step(["Big"], [[HUGE_INT]])]))
+    at = start_app()
+    ask(at, "Show the big number")
+    assert_no_traceback(at)
+    assert any(HUGE_ANSWER in m.value for m in at.markdown)
+    assert any(TABLE_ERROR in t for t in page_texts(at))
+
+
+# ---------- 21: database missing ----------
+
+REAL_DB = Path(APP_PATH).parent / "data" / "northwind.db"  # only read (copied), never changed
+TABLES_WARNING = "Could not load the table list."
+MISSING_DB_SQL = "SELECT COUNT(*) AS OrderCount FROM Orders"
+MISSING_DB_ANSWER = "I could not reach the database right now."
+
+
+@pytest.fixture
+def missing_db(monkeypatch, tmp_path) -> Path:
+    """Point the tools to a database file in tmp_path that does not exist (yet)."""
+    path = tmp_path / "gone" / "northwind.db"
+    path.parent.mkdir()
+    monkeypatch.setattr(agent.tools, "DB_PATH", path)
+    return path
+
+
+def sidebar_table_lines(at: AppTest) -> list[str]:
+    """The lines of the sidebar markdown, e.g. '- Orders'."""
+    text = "\n".join(m.value for m in at.sidebar.markdown)
+    return [line.strip() for line in text.splitlines()]
+
+
+def test_db_i1_missing_db_warns_in_sidebar_and_logs_once(fake_agent, missing_db, app_logs):
+    fake_agent()
+    at = AppTest.from_file(APP_PATH, default_timeout=APP_TIMEOUT_SEC)
+    for _ in range(RERUNS):
+        at.run()
+        assert_no_traceback(at)
+        assert [w.value for w in at.sidebar.warning] == [TABLES_WARNING]
+    assert len(app_logs()) == 1  # nothing else logs on a normal start
+
+
+def test_db_r1_table_list_comes_back_when_db_is_back(fake_agent, missing_db):
+    fake_agent()
+    at = AppTest.from_file(APP_PATH, default_timeout=APP_TIMEOUT_SEC)
+    at.run()
+    assert [w.value for w in at.sidebar.warning] == [TABLES_WARNING]
+
+    missing_db.write_bytes(REAL_DB.read_bytes())  # the database is back; no cache is cleared
+    at.run()
+    assert_no_traceback(at)
+    assert len(at.sidebar.warning) == 0
+    lines = sidebar_table_lines(at)
+    assert "- Orders" in lines
+    assert "- Order Details" in lines
+
+
+def scripted_create(*items):
+    """A fake chat.completions.create that returns the items in order."""
+    queue = list(items)
+
+    def create(**kwargs):
+        return queue.pop(0)
+
+    return create
+
+
+def model_tool_call(name: str, arguments: dict, call_id: str) -> SimpleNamespace:
+    """A model response that asks for one tool call."""
+    function = SimpleNamespace(name=name, arguments=json.dumps(arguments))
+    message = SimpleNamespace(content="", tool_calls=[SimpleNamespace(id=call_id, function=function)])
+    return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+def model_answer(text: str) -> SimpleNamespace:
+    """A model response with a final answer and no tool calls."""
+    message = SimpleNamespace(content=text, tool_calls=None)
+    return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+DB_AGENT_STEPS = 4  # enough for: wrong query, fixed query, answer (the shared config allows 2)
+DB_AGENT_CONFIG = {**REAL_AGENT_CONFIG,
+                   "agent": {**REAL_AGENT_CONFIG["agent"], "max_steps": DB_AGENT_STEPS}}
+
+
+def install_real_agent(monkeypatch, app_module, *responses) -> None:
+    """Replace Agent in app.py by the real Agent with a fake client giving these responses."""
+    def make_agent(model_key=None, config=None):
+        real = RealAgent(model_key="fake", config=DB_AGENT_CONFIG)
+        real.client = SimpleNamespace(chat=SimpleNamespace(
+            completions=SimpleNamespace(create=scripted_create(*responses))))
+        return real
+
+    monkeypatch.setenv(REAL_AGENT_KEY_ENV, "test-key")
+    monkeypatch.setattr(app_module, "Agent", make_agent)
+
+
+def test_db_i2_tool_failing_on_missing_db_is_logged(app_module, monkeypatch, missing_db,
+                                                    app_logs):
+    install_real_agent(monkeypatch, app_module,
+                       model_tool_call("run_select_query", {"sql": MISSING_DB_SQL}, "call_1"),
+                       model_answer(MISSING_DB_ANSWER))
+    reply = app_module.run_agent(PRIVATE_QUESTION, [], DEFAULT_MODEL)
+
+    assert reply["status"] == "answer"
+    assert reply["content"] == MISSING_DB_ANSWER
+    assert "error" in json.loads(reply["steps"][0]["result"])  # the tool really failed
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert "run_select_query" in text
+    assert "FileNotFoundError" in text
+    for private in (PRIVATE_QUESTION, "maria.anders@example.com", MISSING_DB_SQL,
+                    str(missing_db), missing_db.as_posix(), str(missing_db.parent)):
+        assert private not in text
+
+
+def test_db_r2_normal_sql_mistake_is_not_logged(app_module, monkeypatch, app_logs):
+    install_real_agent(monkeypatch, app_module,
+                       model_tool_call("run_select_query",
+                                       {"sql": "SELECT NoSuchColumn FROM Orders"}, "call_1"),
+                       model_tool_call("run_select_query", {"sql": MISSING_DB_SQL}, "call_2"),
+                       model_answer("There are many orders."))
+    reply = app_module.run_agent("How many orders are there?", [], DEFAULT_MODEL)
+
+    assert reply["status"] == "answer"
+    assert "error" in json.loads(reply["steps"][0]["result"])  # the first query failed
+    assert "rows" in json.loads(reply["steps"][1]["result"])  # the fixed query worked
+    assert not any("run_select_query" in r.getMessage() for r in app_logs())
