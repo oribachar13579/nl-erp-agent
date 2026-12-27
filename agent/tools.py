@@ -208,7 +208,8 @@ def run_select_query(sql: str) -> str:
 
         # The checks read a masked copy, so text, quoted names and comments are not commands.
         # The database gets the original query, so text values and column names stay as written.
-        query = sql.strip()
+        # Semicolons at the end are removed: Python's sqlite3 rejects ";;" as a second statement.
+        query = sql.strip().rstrip(";").strip()
         masked = _mask_sql(query).strip().rstrip(";").strip()
         if ";" in masked:
             return _error("Only one SQL statement is allowed.")

@@ -297,6 +297,26 @@ def test_only_a_comment_is_rejected_in_code(sql):
     assert not error.startswith("SQL error")
 
 
+def test_two_trailing_semicolons_are_allowed():
+    assert call(run_select_query, "SELECT COUNT(*) FROM Orders;;").get("rows") == [[ORDER_COUNT]]
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT [a;b] FROM (SELECT 7 AS [a;b])",
+    "SELECT `a;b` FROM (SELECT 7 AS `a;b`)",
+], ids=["[...]", "`...`"])
+def test_semicolon_in_quoted_name_is_not_a_second_statement(sql):
+    assert call(run_select_query, sql).get("rows") == [[7]]
+
+
+def test_replace_with_comment_before_into_is_blocked_in_code():
+    # The comment becomes a space in the checked copy, so REPLACE INTO is still found.
+    error = call(run_select_query, f"WITH x AS (SELECT 1) REPLACE/**/{REPLACE_WRITE}").get("error", "")
+    assert not error.startswith("SQL error")
+    assert "REPLACE" in error
+    assert "is not allowed" in error
+
+
 # ---------- missing database and limits (spec sections 4 and 5) ----------
 
 @pytest.mark.parametrize("tool, arg", [
