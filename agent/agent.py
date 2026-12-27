@@ -5,8 +5,10 @@ Provider, model and limits come from config.toml. API keys come from .env.
 
 import json
 import os
+import re
 import time
 import tomllib
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,7 +42,10 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "list_tables",
-            "description": "List the names of all tables in the Northwind database.",
+            "description": (
+                "List all tables in the Northwind database with their columns, types, "
+                "primary keys (PK) and foreign keys (FK->Table.Column)."
+            ),
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
     },
@@ -49,8 +54,8 @@ TOOL_SCHEMAS = [
         "function": {
             "name": "describe_table",
             "description": (
-                "Get the columns, column types, row count and 3 sample rows of one table. "
-                "Call this before writing a query that uses the table."
+                "Get 3 sample rows, the row count and the column types of one table. "
+                "Use it only when list_tables is not enough, for example to see how values look."
             ),
             "parameters": {
                 "type": "object",
@@ -85,7 +90,7 @@ You are a data assistant for a sales and operations manager at Northwind Traders
 You answer business questions using ONLY the Northwind SQLite database, through your tools.
 
 How to work:
-1. If you do not already know the relevant tables and columns, call list_tables and describe_table first. Never guess table or column names.
+1. If you do not already know the tables and columns, call list_tables first: it returns every table with its columns, types and keys. Never guess table or column names. Call describe_table only when you need sample values or the row count of one table.
 2. Write one SQLite SELECT query and run it with run_select_query.
 3. If the tool returns an error, read it, fix the query and try again.
 4. Answer only from tool results. Never invent numbers.
@@ -93,7 +98,7 @@ How to work:
 Database facts:
 - The table "Order Details" has a space in its name: in SQL, always write it in double quotes. When you call describe_table, pass the plain name: Order Details.
 - Revenue of an order line = UnitPrice * Quantity * (1 - Discount), from "Order Details".
-- Order dates run from 2012-07-10 to 2023-10-28. Relative periods such as "last year" or "last quarter" are relative to 2023-10-28 (the latest order date), not to today. Always state the date range you used.
+- Order dates run from 2012-07-10 to 2023-10-28. Relative periods are relative to 2023-10-28 (the latest order date), not to today. Use exactly these ranges, including both dates: "last year" = 2022-10-29 to 2023-10-28; "last quarter" = 2023-07-01 to 2023-09-30 (the last full quarter); "last month" = 2023-09-01 to 2023-09-30 (the last full month). Always state the date range you used.
 - Dates are stored as text like '2023-10-28 00:09:48'. Use strftime() or string comparison.
 - Because dates include a time, for an end date compare with the NEXT day: OrderDate < '2023-10-29' (not OrderDate <= '2023-10-28', which misses orders on the last day).
 - There is no product cost column, so profit and margin cannot be calculated.
@@ -123,6 +128,71 @@ class AgentResult:
 
 class RateLimitExhausted(Exception):
     """Raised when the provider keeps answering 429 after all retries."""
+
+
+# ---------- error text for the log (never the user's words) ----------
+# Provider error text can quote the request, i.e. the user's questions, so it is never
+# copied into result.error. Only fixed facts are kept: type, HTTP status, error code.
+
+SAFE_CODE = re.compile(r"[A-Za-z0-9_.\-]{1,64}")  # a real error code is a short token, not prose
+UNSAFE_CODE = "<not a code>"  # logged when the "code" field holds free text
+MAX_ROOT_CAUSE_CHARS = 200  # enough for an OS/SSL message, short enough for one log line
+MAX_CAUSE_DEPTH = 10  # stop following __cause__ links after this many (guards against loops)
+
+
+def safe_code(code: object) -> str | None:
+    """Return the provider error code if it looks like a code, else a placeholder."""
+    if code is None:
+        return None
+    text = str(code)
+    return text if SAFE_CODE.fullmatch(text) else UNSAFE_CODE
+
+
+def status_error_text(e: APIStatusError) -> str:
+    """Type, HTTP status and error code of a provider error, without its message."""
+    return f"{type(e).__name__} status={e.status_code} code={safe_code(e.code)}"
+
+
+def root_cause(e: BaseException) -> BaseException:
+    """Follow __cause__ (or __context__) to the lowest exception, e.g. a DNS or SSL error."""
+    for _ in range(MAX_CAUSE_DEPTH):
+        nxt = e.__cause__ or e.__context__
+        if nxt is None or nxt is e:
+            break
+        e = nxt
+    return e
+
+
+def connection_error_text(e: APIConnectionError) -> str:
+    """Type of the error plus the root cause type; its message only for an OSError."""
+    root = root_cause(e)
+    if root is e:
+        return type(e).__name__
+    text = f"{type(e).__name__} root={type(root).__name__}"
+    # Only OS errors (DNS, SSL, refused, timed out) have messages without request data.
+    # Others may quote it: httpx's LocalProtocolError quotes a bad header, i.e. the API key,
+    # escaped so that hide_keys() cannot find it.
+    if isinstance(root, OSError):
+        text += f": {str(root)[:MAX_ROOT_CAUSE_CHARS]}"
+    return text
+
+
+def unexpected_error_text(e: BaseException) -> str:
+    """Type and file:line of the place that raised, without the exception message."""
+    frames = traceback.extract_tb(e.__traceback__)
+    if not frames:
+        return type(e).__name__
+    last = frames[-1]
+    return f"{type(e).__name__} at {Path(last.filename).name}:{last.lineno}"
+
+
+def error_body_code(response: object) -> str | None:
+    """The error code from an HTTP 200 response that carries an "error" body, if any."""
+    error = getattr(response, "error", None)
+    if error is None:
+        return None
+    code = error.get("code") if isinstance(error, dict) else getattr(error, "code", None)
+    return safe_code(code)
 
 
 # ---------- config ----------
@@ -192,7 +262,7 @@ class Agent:
                     time.sleep(self.retry_wait * (2 ** attempt))
                     continue
                 if e.status_code == 429:
-                    raise RateLimitExhausted(str(e)) from e
+                    raise RateLimitExhausted(status_error_text(e)) from e
                 raise
 
     # ----- run a tool requested by the model -----
@@ -246,8 +316,12 @@ class Agent:
             for _ in range(self.max_steps):
                 response = self._call_model(messages, counter)
                 if not response.choices:
+                    code = error_body_code(response)
+                    detail = "no choices in response"
+                    if code is not None:
+                        detail += f", error body code={code}"
                     return finish("The model returned an empty response. Please try again.",
-                                  "error", "no choices in response")
+                                  "error", detail)
                 message = response.choices[0].message
 
                 # No tool calls -> this is the final answer.
@@ -291,15 +365,16 @@ class Agent:
             )
         except AuthenticationError as e:
             return finish(f"The API key for {self.provider} was rejected. Check {self.api_key_env} in .env.",
-                          "error", str(e))
+                          "error", status_error_text(e))
         except APITimeoutError as e:
-            return finish("The model took too long to respond. Please try again.", "error", str(e))
+            return finish("The model took too long to respond. Please try again.",
+                          "error", connection_error_text(e))
         except APIConnectionError as e:
             return finish("Could not connect to the model provider. Check your internet connection.",
-                          "error", str(e))
+                          "error", connection_error_text(e))
         except APIStatusError as e:
             return finish(f"The model provider returned an error ({e.status_code}). Please try again.",
-                          "error", str(e))
+                          "error", status_error_text(e))
         except Exception as e:  # last resort: never show a traceback to the user
             return finish("Something went wrong while answering. Please try again.",
-                          "error", f"{type(e).__name__}: {e}")
+                          "error", unexpected_error_text(e))

@@ -3,3 +3,6 @@
 -r requirements.txt
 pytest==9.2.0
 ruff==0.17.7
+# tests/test_agent.py imports httpx2 directly; openai installs it, but we pin it here
+# so the tests do not break if openai stops depending on it.
+httpx2==2.18.1

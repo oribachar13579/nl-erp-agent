@@ -12,13 +12,24 @@ Run with: pytest
 import copy
 import importlib
 import json
+import logging
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+import httpx2
 import pytest
 import streamlit as st
+from openai import APIConnectionError, BadRequestError
+from streamlit.runtime.secrets import Secrets
 from streamlit.testing.v1 import AppTest
 
 import agent.agent
+import agent.tools
+from agent.agent import Agent as RealAgent
 from agent.agent import AgentResult
 
 APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
@@ -80,6 +91,14 @@ def clean_env(monkeypatch):
     st.cache_data.clear()
     yield
     st.cache_data.clear()
+
+
+@pytest.fixture(autouse=True)
+def clean_logged_warnings():
+    """Forget which warnings were logged: in the app it is per process, here per test."""
+    st.cache_resource.clear()
+    yield
+    st.cache_resource.clear()
 
 
 @pytest.fixture
@@ -163,6 +182,15 @@ def test_sidebar_lists_tables(fake_agent):
     lines = [line.strip() for line in sidebar_text.splitlines()]
     assert "- Orders" in lines
     assert "- Order Details" in lines
+
+
+def test_sidebar_warns_when_tables_cannot_be_loaded(fake_agent, monkeypatch):
+    # list_tables returns {"error": ...}, for example when the database file is missing.
+    fake_agent()
+    monkeypatch.setattr(agent.tools, "list_tables", lambda: json.dumps({"error": "no database"}))
+    at = start_app()
+    assert_no_traceback(at)
+    assert [w.value for w in at.sidebar.warning] == ["Could not load the table list."]
 
 
 def test_four_example_buttons(fake_agent):
@@ -274,13 +302,13 @@ def test_history_leaves_out_failed_answers_and_has_at_most_6(fake_agent):
     def bot(text):
         return {"role": "assistant", "content": text}
 
-    # When u3 was asked: the failed a2 is left out.
-    assert calls[2]["history"] == [user("u1"), bot("a1"), user("u2")]
+    # When u3 was asked: the failed a2 is left out together with its question u2.
+    assert calls[2]["history"] == [user("u1"), bot("a1")]
 
-    # When u7 was asked: only successful messages, the most recent 6.
+    # When u7 was asked: only successful pairs, the most recent 6 messages.
     last = calls[6]["history"]
     assert len(last) == HISTORY_LIMIT
-    assert last == [bot("a3"), user("u4"), user("u5"), bot("a5"), user("u6"), bot("a6")]
+    assert last == [user("u3"), bot("a3"), user("u5"), bot("a5"), user("u6"), bot("a6")]
 
     for call in calls:
         assert len(call["history"]) <= HISTORY_LIMIT
@@ -350,3 +378,527 @@ def test_last_query_result_none_when_only_failed_queries(app_module):
 ])
 def test_parse_json(app_module, text, expected):
     assert app_module.parse_json(text) == expected
+
+
+# ---------- 15: build_history (spec section 4) ----------
+
+def user_msg(text: str) -> dict:
+    """A user message as stored in st.session_state.messages."""
+    return {"role": "user", "content": text}
+
+
+def bot_msg(text: str, status: str = "answer") -> dict:
+    """An assistant message as stored in the session (shaped like run_agent's output)."""
+    return {"role": "assistant", "content": text, "status": status, "steps": [],
+            "requests": 1, "elapsed": 0.5, "model": DEFAULT_MODEL}
+
+
+def pairs(n: int) -> list:
+    """n successful question/answer pairs: u1 a1 ... un an."""
+    messages = []
+    for i in range(1, n + 1):
+        messages += [user_msg(f"u{i}"), bot_msg(f"a{i}")]
+    return messages
+
+
+def role_content(*texts: str) -> list:
+    """Expected history: 'u..' texts are user messages, 'a..' texts are assistant ones."""
+    return [{"role": "user" if t.startswith("u") else "assistant", "content": t}
+            for t in texts]
+
+
+MIXED_MESSAGES = [  # u2 and u4 got failed answers
+    user_msg("u1"), bot_msg("a1"),
+    user_msg("u2"), bot_msg("a2 failed", status="rate_limit"),
+    user_msg("u3"), bot_msg("a3"),
+    user_msg("u4"), bot_msg("a4 failed", status="error"),
+    user_msg("u5"), bot_msg("a5"),
+    user_msg("u6"), bot_msg("a6"),
+]
+ONE_FAILED_MESSAGES = [  # u2 got a failed answer
+    user_msg("u1"), bot_msg("a1"),
+    user_msg("u2"), bot_msg("a2 failed", status="error"),
+    user_msg("u3"), bot_msg("a3"),
+    user_msg("u4"), bot_msg("a4"),
+]
+
+
+def test_build_history_r1_short_chat_kept(app_module):
+    result = app_module.build_history(pairs(2))
+    assert result == role_content("u1", "a1", "u2", "a2")
+
+
+def test_build_history_r2_keeps_last_6(app_module):
+    result = app_module.build_history(pairs(5))
+    assert result == role_content("u3", "a3", "u4", "a4", "u5", "a5")
+
+
+def test_build_history_b1_exactly_3_pairs(app_module):
+    result = app_module.build_history(pairs(3))
+    assert result == role_content("u1", "a1", "u2", "a2", "u3", "a3")
+
+
+def test_build_history_b2_failed_pair_left_out(app_module):
+    result = app_module.build_history(ONE_FAILED_MESSAGES)
+    assert result == role_content("u1", "a1", "u3", "a3", "u4", "a4")
+
+
+def test_build_history_b3_odd_limit_starts_with_user(app_module):
+    result = app_module.build_history(pairs(3), limit=5)
+    assert result == role_content("u2", "a2", "u3", "a3")
+
+
+def test_build_history_b4_zero_limit_returns_empty(app_module):
+    # [-0:] would return the whole list, so limit=0 must be handled on purpose.
+    assert app_module.build_history(pairs(3), limit=0) == []
+
+
+def test_build_history_e1_empty(app_module):
+    assert app_module.build_history([]) == []
+
+
+def test_build_history_e2_question_without_answer(app_module):
+    assert app_module.build_history([user_msg("u1")]) == []
+
+
+def test_build_history_e3_all_answers_failed(app_module):
+    messages = [user_msg("u1"), bot_msg("x1", status="rate_limit"),
+                user_msg("u2"), bot_msg("x2", status="max_steps"),
+                user_msg("u3"), bot_msg("x3", status="error")]
+    assert app_module.build_history(messages) == []
+
+
+def test_build_history_i1_missing_status_counts_as_failed(app_module):
+    messages = [user_msg("u1"), bot_msg("a1"),
+                user_msg("u2"), {"role": "assistant", "content": "no status"}]
+    assert app_module.build_history(messages) == role_content("u1", "a1")
+
+
+def test_build_history_i4_two_assistants_in_a_row_are_not_a_pair(app_module):
+    # A broken session (assistant, assistant) must not turn an answer into a "question".
+    messages = [bot_msg("a0"), bot_msg("a1"), user_msg("u2"), bot_msg("a2")]
+    assert app_module.build_history(messages) == role_content("u2", "a2")
+
+
+def test_build_history_i2_only_role_and_content(app_module):
+    result = app_module.build_history(pairs(2))
+    assert result
+    assert all(set(m) == {"role", "content"} for m in result)
+
+
+def test_build_history_i3_input_unchanged(app_module):
+    messages = copy.deepcopy(MIXED_MESSAGES)
+    app_module.build_history(messages)
+    assert messages == MIXED_MESSAGES
+
+
+@pytest.mark.parametrize("reason", ["rate_limit", "max_steps", "error"])
+def test_build_history_br1_any_failure_drops_pair(app_module, reason):
+    messages = [user_msg("u1"), bot_msg("a1"),
+                user_msg("u2"), bot_msg("a2 failed", status=reason),
+                user_msg("u3"), bot_msg("a3")]
+    assert app_module.build_history(messages) == role_content("u1", "a1", "u3", "a3")
+
+
+def test_build_history_br2_roles_alternate(app_module):
+    roles = [m["role"] for m in app_module.build_history(MIXED_MESSAGES)]
+    assert roles
+    assert all(a != b for a, b in zip(roles, roles[1:], strict=False))
+
+
+def test_build_history_br3_starts_with_user_ends_with_assistant(app_module):
+    result = app_module.build_history(ONE_FAILED_MESSAGES)
+    assert result[0]["role"] == "user"
+    assert result[-1]["role"] == "assistant"
+
+
+# ---------- 16: logging of failures and secrets (spec section 4) ----------
+
+APP_LOGGER = "northwind.app"  # the app's logger name (CLAUDE.md, Code conventions)
+FAKE_KEY = "nvapi-test-0123456789abcdef"  # a made-up key, never a real one
+MASKED = "bad key ***"  # what "bad key <FAKE_KEY>" must look like in the log
+FAILED_ANSWER = "Fake failed answer for the user."
+PRIVATE_QUESTION = "What did Maria Anders (maria.anders@example.com) order?"  # personal data
+TEST_VAR = "NW_TEST_SECRET"  # environment variables used only by these tests
+TEST_NUMBER_VAR = "NW_TEST_NUMBER"
+SUBPROCESS_TIMEOUT_SEC = 120  # a new Python process imports pandas and streamlit; slow on Windows
+
+
+@pytest.fixture
+def app_logs(caplog):
+    """Return a function that gives only the records of the app's logger."""
+    caplog.set_level(logging.WARNING, logger=APP_LOGGER)
+    return lambda: [r for r in caplog.records if r.name == APP_LOGGER]
+
+
+def fresh_env(monkeypatch, *names: str) -> None:
+    """Remove the variables now, and again at teardown even if the code under test set them."""
+    for name in names:
+        monkeypatch.setenv(name, "placeholder")  # records the original state for undo
+        monkeypatch.delenv(name)
+
+
+def install_agent(monkeypatch, app_module, result=None, error=None) -> None:
+    """Replace Agent in app.py: it returns `result`, or raises `error` when created."""
+    class FakeAgent:
+        def __init__(self, model_key=None, config=None):
+            if error is not None:
+                raise error
+
+        def ask(self, question, history=None):
+            return result
+
+    monkeypatch.setattr(app_module, "Agent", FakeAgent)
+
+
+def failed_result(reason: str, error: str | None, requests: int = 3) -> AgentResult:
+    """An AgentResult for an answer that did not succeed."""
+    return AgentResult(answer=FAILED_ANSWER, requests=requests, stopped_reason=reason,
+                       error=error, model=DEFAULT_MODEL, elapsed_sec=0.5)
+
+
+def run_failure(monkeypatch, app_module, case: str, error_text: str,
+                question: str = "Any question") -> dict:
+    """Run run_agent so it fails: 'failed answer' (result.error) or 'crash' (exception)."""
+    if case == "failed answer":
+        install_agent(monkeypatch, app_module, result=failed_result("error", error_text))
+    else:
+        install_agent(monkeypatch, app_module, error=RuntimeError(error_text))
+    return app_module.run_agent(question, [], DEFAULT_MODEL)
+
+
+# --- run_agent ---
+
+def test_log_r1_successful_answer_logs_nothing(app_module, monkeypatch, app_logs):
+    install_agent(monkeypatch, app_module, result=make_result("All good."))
+    reply = app_module.run_agent("Any question", [], DEFAULT_MODEL)
+    assert reply["status"] == "answer"
+    assert app_logs() == []
+
+
+@pytest.mark.parametrize("reason", ["rate_limit", "error"])
+def test_log_r2_failed_answer_one_warning(app_module, monkeypatch, app_logs, reason):
+    error_text = "provider said: upstream failure 42"
+    install_agent(monkeypatch, app_module, result=failed_result(reason, error_text))
+    reply = app_module.run_agent("Any question", [], DEFAULT_MODEL)
+
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    text = records[0].getMessage()
+    assert reason in text
+    assert DEFAULT_MODEL in text
+    assert "requests=3" in text
+    assert error_text in text
+    assert reply["content"] == FAILED_ANSWER
+    assert error_text not in reply["content"]
+
+
+def test_log_e1_max_steps_without_error_one_warning(app_module, monkeypatch, app_logs):
+    install_agent(monkeypatch, app_module, result=failed_result("max_steps", None))
+    app_module.run_agent("Any question", [], DEFAULT_MODEL)
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    assert "max_steps" in records[0].getMessage()
+
+
+def test_log_i1_exception_one_error_with_traceback(app_module, monkeypatch, app_logs):
+    install_agent(monkeypatch, app_module, error=RuntimeError("boom"))
+    reply = app_module.run_agent("Any question", [], DEFAULT_MODEL)
+
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.ERROR
+    text = records[0].getMessage()
+    assert "Traceback" in text
+    assert "RuntimeError: boom" in text
+    assert reply["content"].startswith(START_ERROR)
+    assert "boom" not in reply["content"]
+
+
+@pytest.mark.parametrize("case", ["failed answer", "crash"])
+def test_log_br1_key_is_masked(app_module, monkeypatch, app_logs, case):
+    monkeypatch.setenv("NVIDIA_API_KEY", FAKE_KEY)
+    run_failure(monkeypatch, app_module, case, f"bad key {FAKE_KEY}")
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert MASKED in text
+    assert FAKE_KEY not in text
+    assert records[0].exc_info is None  # a traceback attached here would print the key unmasked
+
+
+@pytest.mark.parametrize("case", ["failed answer", "crash"])
+def test_log_br2_question_is_not_logged(app_module, monkeypatch, app_logs, case):
+    run_failure(monkeypatch, app_module, case, "boom", question=PRIVATE_QUESTION)
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert PRIVATE_QUESTION not in text
+    assert "maria.anders@example.com" not in text
+
+
+def test_log_r3_warning_is_really_written_with_time_and_level():
+    # A separate Python process: inside pytest the app's basicConfig does nothing,
+    # because pytest installs its own log handlers first.
+    result = subprocess.run(
+        [sys.executable, "-c", "import app; app.logger.warning('hello log')"],
+        cwd=Path(APP_PATH).parent, capture_output=True,
+        encoding="utf-8", errors="replace", timeout=SUBPROCESS_TIMEOUT_SEC,
+    )
+    assert result.returncode == 0
+    line = r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\S* WARNING northwind\.app: hello log$"
+    assert re.search(line, result.stderr, re.MULTILINE)
+
+
+# --- hide_keys ---
+
+def test_hide_keys_b1_empty_key_leaves_text_unchanged(app_module, monkeypatch):
+    monkeypatch.setenv("NVIDIA_API_KEY", "")
+    assert app_module.hide_keys("nothing secret here") == "nothing secret here"
+
+
+def test_hide_keys_b2_longest_key_first(app_module, monkeypatch):
+    # One key contains the other: the longer one must be masked whole, in either assignment.
+    for nvidia, openrouter in [("fake-key", "fake-key-123"), ("fake-key-123", "fake-key")]:
+        monkeypatch.setenv("NVIDIA_API_KEY", nvidia)
+        monkeypatch.setenv("OPENROUTER_API_KEY", openrouter)
+        assert app_module.hide_keys("bad key fake-key-123") == "bad key ***"
+
+
+@pytest.mark.parametrize("stored", [
+    f"  {FAKE_KEY}  ",  # spaces around the value, e.g. pasted into Streamlit Secrets
+    f"{FAKE_KEY}\n",  # a newline at the end
+    f"\t{FAKE_KEY}\r\n",  # tab and Windows line end
+], ids=["spaces", "newline", "tab and CRLF"])
+def test_hide_keys_b3_value_with_spaces_or_newline(app_module, monkeypatch, stored):
+    # The provider and the error text use the key without the spaces around it.
+    monkeypatch.setenv("NVIDIA_API_KEY", stored)
+    assert app_module.hide_keys(f"bad key {FAKE_KEY}") == MASKED
+
+
+def test_hide_keys_b4_value_of_only_spaces_leaves_text_unchanged(app_module, monkeypatch):
+    # Stripped, this value is empty: masking "" would put *** between every character.
+    monkeypatch.setenv("NVIDIA_API_KEY", "   ")
+    assert app_module.hide_keys("nothing secret here") == "nothing secret here"
+
+
+# --- the real agent, a provider error that quotes the questions, and the log ---
+
+EARLIER_PRIVATE_QUESTION = "Show the phone number of Ana Trujillo"  # from the chat history
+REAL_AGENT_KEY_ENV = "NW_TEST_AGENT_API_KEY"  # used only by this test, never a real key
+REAL_AGENT_CONFIG = {  # the smallest config the real Agent accepts
+    "agent": {"default_model": "fake", "max_steps": 2, "request_timeout_sec": 1,
+              "max_retries_on_429": 0, "retry_wait_sec": 0, "temperature": 0},
+    "providers": {"fake": {"base_url": "https://fake.test/v1", "api_key_env": REAL_AGENT_KEY_ENV}},
+    "models": {"fake": {"label": "Fake", "provider": "fake", "model": "fake/model"}},
+}
+
+
+def test_log_br3_provider_error_quoting_questions_is_not_logged(app_module, monkeypatch,
+                                                                app_logs):
+    # Like a real HTTP 400: openai puts the whole body, with the quoted input, in the message.
+    body = {"message": f"Bad input: {EARLIER_PRIVATE_QUESTION} | {PRIVATE_QUESTION}",
+            "code": "invalid_request_error"}
+    request = httpx2.Request("POST", "https://fake.test/v1/chat/completions")
+    error = BadRequestError(f"Error code: 400 - {body}",
+                            response=httpx2.Response(400, request=request), body=body)
+
+    def raise_error(**kwargs):
+        raise error
+
+    def make_agent(model_key=None, config=None):
+        real = RealAgent(model_key="fake", config=REAL_AGENT_CONFIG)
+        real.client = SimpleNamespace(chat=SimpleNamespace(
+            completions=SimpleNamespace(create=raise_error)))
+        return real
+
+    monkeypatch.setenv(REAL_AGENT_KEY_ENV, "test-key")
+    monkeypatch.setattr(app_module, "Agent", make_agent)
+    history = [{"role": "user", "content": EARLIER_PRIVATE_QUESTION},
+               {"role": "assistant", "content": "Here it is."}]
+    reply = app_module.run_agent(PRIVATE_QUESTION, history, DEFAULT_MODEL)
+
+    assert reply["status"] == "error"
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    for private in (PRIVATE_QUESTION, EARLIER_PRIVATE_QUESTION,
+                    "maria.anders@example.com", "Ana Trujillo"):
+        assert private not in text
+    assert "400" in text  # the log is still useful
+
+
+KEY_PART_1 = "nvapi-test-0123"  # a made-up key with a line break in the middle,
+KEY_PART_2 = "456789abcdef"  # e.g. pasted badly into Streamlit Secrets
+BROKEN_KEY = f"{KEY_PART_1}\n{KEY_PART_2}"
+
+
+def test_log_br4_key_with_line_break_in_header_error_is_not_logged(app_module, monkeypatch,
+                                                                   app_logs):
+    # httpx refuses the header and quotes it with the line break escaped as \n,
+    # so hide_keys() cannot find the key in the text.
+    header = f"Bearer {BROKEN_KEY}".encode()
+    request = httpx2.Request("POST", "https://fake.test/v1/chat/completions")
+    try:
+        try:
+            raise httpx2.LocalProtocolError(f"Illegal header value {header!r}")
+        except httpx2.LocalProtocolError as low:
+            raise APIConnectionError(request=request) from low
+    except APIConnectionError as e:
+        error = e
+
+    def raise_error(**kwargs):
+        raise error
+
+    def make_agent(model_key=None, config=None):
+        real = RealAgent(model_key="fake", config=REAL_AGENT_CONFIG)
+        real.client = SimpleNamespace(chat=SimpleNamespace(
+            completions=SimpleNamespace(create=raise_error)))
+        return real
+
+    monkeypatch.setenv(REAL_AGENT_KEY_ENV, BROKEN_KEY)
+    monkeypatch.setattr(app_module, "Agent", make_agent)
+    reply = app_module.run_agent("Any question", [], DEFAULT_MODEL)
+
+    assert reply["status"] == "error"
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert KEY_PART_1 not in text
+    assert KEY_PART_2 not in text
+    assert "LocalProtocolError" in text  # the log still says what kind of error it was
+
+
+def test_log_br5_history_is_not_logged_when_agent_crashes(app_module, monkeypatch, app_logs):
+    class CrashingAgent:
+        def __init__(self, model_key=None, config=None):
+            pass
+
+        def ask(self, question, history=None):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(app_module, "Agent", CrashingAgent)
+    history = [{"role": "user", "content": EARLIER_PRIVATE_QUESTION},
+               {"role": "assistant", "content": "Ana Trujillo: (5) 555-4729"}]
+    reply = app_module.run_agent("Any question", history, DEFAULT_MODEL)
+
+    assert reply["status"] == "error"
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert "RuntimeError: boom" in text
+    assert EARLIER_PRIVATE_QUESTION not in text
+    assert "Ana Trujillo" not in text
+    assert "555-4729" not in text
+
+
+# --- load_secrets ---
+
+@pytest.fixture
+def secrets_path(monkeypatch, tmp_path) -> Path:
+    """Point Streamlit's secrets.files option to a file in tmp_path (not created here)."""
+    path = tmp_path / "secrets.toml"
+    real_get_option = st.config.get_option
+
+    def fake_get_option(key, *args, **kwargs):
+        if key == "secrets.files":
+            return [str(path)]
+        return real_get_option(key, *args, **kwargs)
+
+    monkeypatch.setattr(st.config, "get_option", fake_get_option)
+    return path
+
+
+def test_secrets_r1_only_strings_are_copied(app_module, monkeypatch, app_logs):
+    fresh_env(monkeypatch, TEST_NUMBER_VAR, TEST_VAR)
+    app_module.load_secrets({TEST_NUMBER_VAR: 5, TEST_VAR: "from-secrets"})  # number first
+    assert os.environ.get(TEST_VAR) == "from-secrets"
+    assert TEST_NUMBER_VAR not in os.environ
+    assert app_logs() == []
+
+
+def test_secrets_r2_app_copies_secrets_on_start(fake_agent, monkeypatch):
+    fake_agent()
+    fresh_env(monkeypatch, TEST_VAR)
+    at = AppTest.from_file(APP_PATH, default_timeout=APP_TIMEOUT_SEC)
+    at.secrets[TEST_VAR] = "from-secrets"
+    at.run()
+    assert not at.exception
+    assert os.environ.get(TEST_VAR) == "from-secrets"
+
+
+def test_secrets_br1_existing_variable_not_overwritten(app_module, monkeypatch, app_logs):
+    monkeypatch.setenv(TEST_VAR, "original")
+    app_module.load_secrets({TEST_VAR: "from-secrets"})
+    assert os.environ[TEST_VAR] == "original"
+    assert app_logs() == []
+
+
+def test_secrets_e1_no_file_logs_nothing(app_module, secrets_path, app_logs):
+    assert not secrets_path.exists()
+    app_module.load_secrets(Secrets())
+    assert app_logs() == []
+
+
+@pytest.mark.parametrize("content", [
+    b'NW_TEST_SECRET = "no closing quote\n',  # valid UTF-8, invalid TOML
+    b'NW_TEST_SECRET = "\xff\xfe"\n',  # bytes that are not UTF-8
+], ids=["bad TOML", "not UTF-8"])
+def test_secrets_i1_broken_file_one_warning(app_module, secrets_path, app_logs, content):
+    secrets_path.write_bytes(content)
+    app_module.load_secrets(Secrets())  # must not raise
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    assert "Could not read secrets" in records[0].getMessage()
+
+
+BROKEN_TOML = b'NW_TEST_SECRET = "no closing quote\n'  # valid UTF-8, invalid TOML
+RERUNS = 3  # Streamlit runs app.py again on every click: the warning must not repeat
+
+
+def test_secrets_br3_broken_file_warns_once_over_reruns(fake_agent, secrets_path, monkeypatch,
+                                                        app_logs):
+    fake_agent()
+    secrets_path.write_bytes(BROKEN_TOML)
+    monkeypatch.setattr(st, "secrets", Secrets())  # a fresh object that reads the broken file
+    at = AppTest.from_file(APP_PATH, default_timeout=APP_TIMEOUT_SEC)
+    for _ in range(RERUNS):
+        at.run()
+        assert not at.exception
+    records = [r for r in app_logs() if "Could not read secrets" in r.getMessage()]
+    assert len(records) == 1
+
+
+def test_secrets_br4_each_distinct_warning_once(app_module, monkeypatch, app_logs):
+    class BrokenSecrets:
+        def __init__(self, text):
+            self.text = text
+
+        def items(self):
+            raise RuntimeError(self.text)
+
+    for _ in range(RERUNS):
+        app_module.load_secrets(BrokenSecrets("first problem"))
+        app_module.load_secrets(BrokenSecrets("second problem"))
+    texts = [r.getMessage() for r in app_logs()]
+    assert len(texts) == 2
+    assert "first problem" in texts[0]
+    assert "second problem" in texts[1]
+
+
+def test_secrets_br2_error_text_is_masked(app_module, monkeypatch, app_logs):
+    class BrokenSecrets:
+        def items(self):
+            raise RuntimeError(f"bad key {FAKE_KEY}")
+
+    monkeypatch.setenv("NVIDIA_API_KEY", FAKE_KEY)
+    app_module.load_secrets(BrokenSecrets())
+    records = app_logs()
+    assert len(records) == 1
+    text = records[0].getMessage()
+    assert "RuntimeError: bad key ***" in text
+    assert FAKE_KEY not in text
+    assert records[0].exc_info is None
