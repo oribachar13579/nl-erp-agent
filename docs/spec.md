@@ -44,6 +44,10 @@ language and gets a correct answer from the Northwind database, without waiting 
 - A query that runs longer than 10 seconds is stopped with a clear message (`QUERY_TIMEOUT_SEC`).
 - When the provider answers 429, 502 or 503, the request is retried up to 3 times (`max_retries_on_429`), with a growing wait.
 - Read-only on two levels: the database is opened with `mode=ro`, and non-SELECT queries are rejected in code.
+  The code checks (one statement, starts with SELECT or WITH, no forbidden keyword) read a cleaned copy of the query:
+  comments (`--`, `/* */`) and the content of quoted text and quoted names (`'...'`, `"..."`, `[...]`, `` `...` ``)
+  do not count as commands. So comments are allowed, and a keyword or `;` inside text or a quoted name is allowed.
+  The database runs the original query, unchanged. `REPLACE INTO` is blocked; the text function `REPLACE(...)` is allowed.
 - API keys only in `.env` (local) or Streamlit Secrets (cloud), never in code, logs or commits.
 - Tests never call a real model.
 

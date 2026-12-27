@@ -1000,6 +1000,18 @@ def test_config_i3_more_bad_configs_show_friendly_message(fake_agent, config_pat
     assert_config_error_page(at)
 
 
+ONE_MODEL_IS_TEXT = (  # [models] holds one valid model table and one model that is only text
+    AGENT_SECTION + PROVIDERS_SECTION + b'[models]\nglm-nvidia = "text"\n' + MODELS_SECTION
+)
+
+
+def test_config_i4_one_model_is_text_shows_friendly_message(fake_agent, config_path):
+    fake_agent()
+    write_config(config_path, ONE_MODEL_IS_TEXT)
+    at = start_app()
+    assert_config_error_page(at)
+
+
 # ---------- 19: unique_columns fallback (decided by us) ----------
 
 @pytest.mark.parametrize("columns, expected", [
@@ -1027,6 +1039,18 @@ def test_table_that_cannot_be_drawn_shows_message(fake_agent):
     assert_no_traceback(at)
     assert any(HUGE_ANSWER in m.value for m in at.markdown)
     assert any(TABLE_ERROR in t for t in page_texts(at))
+
+
+def test_table_that_cannot_be_drawn_logs_type_once_over_reruns(fake_agent, app_logs):
+    # Spec, section 4: only the error type is logged, once per server process, never the data.
+    fake_agent(make_result(HUGE_ANSWER, [query_step(["Big"], [[HUGE_INT]])]))
+    at = start_app()
+    ask(at, "Show the big number")
+    for _ in range(RERUNS):  # every rerun draws the saved answer again
+        at.run()
+        assert_no_traceback(at)
+    texts = [r.getMessage() for r in app_logs()]
+    assert texts == ["Could not draw the result table: StreamlitDataframeConversionError"]
 
 
 # ---------- 21: database missing ----------

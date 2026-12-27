@@ -6,11 +6,9 @@ Provider, model and limits come from config.toml. API keys come from .env.
 import json
 import os
 import re
-import sqlite3
 import time
 import tomllib
 import traceback
-from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -23,8 +21,8 @@ from openai import (
     OpenAI,
 )
 
-from agent import tools
-from agent.tools import describe_table, list_tables, run_select_query
+# database_error_type is imported here so app.py can keep importing it from agent.agent.
+from agent.tools import database_error_type, describe_table, list_tables, run_select_query
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.toml"
@@ -189,18 +187,6 @@ def unexpected_error_text(e: BaseException) -> str:
         return type(e).__name__
     last = frames[-1]
     return f"{type(e).__name__} at {Path(last.filename).name}:{last.lineno}"
-
-
-def database_error_type() -> str | None:
-    """The error type if the database file cannot be opened and read, else None."""
-    # A tool's error text holds the file path and the model's SQL, so it is never logged.
-    # Opening the database again tells a missing or broken file apart from a SQL mistake.
-    try:
-        with closing(tools._connect()) as conn:  # _connect raises FileNotFoundError for a missing file
-            conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
-    except (OSError, sqlite3.Error) as e:
-        return type(e).__name__
-    return None
 
 
 def error_body_code(response: object) -> str | None:

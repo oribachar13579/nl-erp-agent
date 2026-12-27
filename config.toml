@@ -3,7 +3,7 @@
 
 [agent]
 default_model = "nemotron-nvidia"   # a key from the [models.*] sections below
-max_steps = 8                       # max model requests per question (stop condition)
+max_steps = 8                       # max agent steps per question (retries are not counted)
 request_timeout_sec = 60            # max wait for one model response
 max_retries_on_429 = 3              # automatic retries when the provider says "too many requests"
 retry_wait_sec = 5                  # wait before the first retry; doubles on each retry
