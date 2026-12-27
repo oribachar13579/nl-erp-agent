@@ -44,7 +44,7 @@ A single passing call shows the model *can* call tools. It says nothing yet abou
 
 ## Decisions (2026-12-19)
 
-- Default model: `nemotron-nvidia` (`nvidia/nemotron-3.5-lightning-30b-a3b`) - passed the smoke test in 1.0s and NVIDIA reports no daily cap.
+- Default model: `nemotron-nvidia` (`nvidia/nemotron-3.5-lightning-30b-a3b`) - passed the smoke test in 1.0s; no daily cap reported.
 - Comparison model: `glm-nvidia` (`z-ai/glm-5.3-flash`) - passed, but slower (30.9s).
 - Gemma on OpenRouter (free): not used for now - repeated 429 (provider overloaded).
 - The final choice is made after the evaluation, in the model selection table (weights set before the scores).
