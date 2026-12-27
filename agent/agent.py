@@ -9,6 +9,7 @@ import re
 import time
 import tomllib
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,7 +23,13 @@ from openai import (
 )
 
 # database_error_type is imported here so app.py can keep importing it from agent.agent.
-from agent.tools import database_error_type, describe_table, list_tables, run_select_query
+from agent.tools import (
+    database_error_type,
+    describe_table,
+    list_tables,
+    real_table_name,
+    run_select_query,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.toml"
@@ -127,10 +134,77 @@ class AgentResult:
     db_errors: list = field(default_factory=list)  # ["tool: ErrorType"] when the DB failed, for logs
     model: str = ""
     elapsed_sec: float = 0.0
+    progress_error: str | None = None            # type of the first on_progress failure, for logs
 
 
 class RateLimitExhausted(Exception):
     """Raised when the provider keeps answering 429 after all retries."""
+
+
+# ---------- progress messages (spec section 4) ----------
+# Fixed texts, plus only a table name from the database or the wait time:
+# never the model's text or the user's question.
+
+PROGRESS_THINKING = "Thinking about your question..."      # before the first model request
+PROGRESS_CHECKING = "Checking what data is available..."   # before list_tables, or no real table
+PROGRESS_LOOKING = "Looking at the table {table}..."       # before describe_table, real name
+PROGRESS_QUERYING = "Getting the numbers..."               # before run_select_query
+PROGRESS_FAILED = "That did not work. Trying another way..."  # after a tool returned an error
+PROGRESS_READING = "Reading the results..."                # after any other tool result
+PROGRESS_BUSY = "The model is busy. Trying again in {seconds:g} seconds..."  # before a retry wait
+
+
+class Progress:
+    """Sends progress messages to a callback; a failing callback never stops the answer."""
+
+    def __init__(self, callback: Callable[[str], object] | None):
+        self.callback = callback
+        self.last: str | None = None   # sent again after a retry wait
+        self.error: str | None = None  # type name of the first failure, never its text
+
+    def send(self, text: str, remember: bool = True) -> None:
+        """Send one message; on an Exception keep its type (BaseException passes through)."""
+        if remember:
+            self.last = text
+        if self.callback is None:
+            return
+        try:
+            self.callback(text)
+        except Exception as e:  # not BaseException: Streamlit stops a run with one
+            if self.error is None:
+                self.error = type(e).__name__
+
+    def repeat(self) -> None:
+        """Send the last remembered message again (after a retry wait)."""
+        if self.last is not None:
+            self.send(self.last)
+
+
+def tool_start_message(name: str, raw_arguments: str) -> str | None:
+    """The message before a tool runs; None for an unknown tool."""
+    if name == "list_tables":
+        return PROGRESS_CHECKING
+    if name == "run_select_query":
+        return PROGRESS_QUERYING
+    if name != "describe_table":
+        return None
+    try:
+        arguments = json.loads(raw_arguments)
+    except (ValueError, TypeError, RecursionError):  # not JSON: the tool call will fail
+        return PROGRESS_CHECKING
+    if not isinstance(arguments, dict) or set(arguments) != {"table"}:
+        return PROGRESS_CHECKING  # wrong arguments: the tool call will fail
+    table = real_table_name(arguments["table"])
+    return PROGRESS_CHECKING if table is None else PROGRESS_LOOKING.format(table=table)
+
+
+def tool_end_message(result: str) -> str:
+    """The message after a tool ran: failed for {"error": ...}, else reading."""
+    try:
+        data = json.loads(result)
+    except (ValueError, TypeError, RecursionError):
+        return PROGRESS_FAILED
+    return PROGRESS_FAILED if isinstance(data, dict) and "error" in data else PROGRESS_READING
 
 
 # ---------- error text for the log (never the user's words) ----------
@@ -264,7 +338,8 @@ class Agent:
 
     # ----- one model request, with retries on 429 -----
 
-    def _call_model(self, messages: list, counter: list) -> object:
+    def _call_model(self, messages: list, counter: list, progress: Progress | None = None) -> object:
+        progress = progress or Progress(None)
         for attempt in range(self.max_retries + 1):
             counter[0] += 1
             try:
@@ -278,7 +353,10 @@ class Agent:
             except APIStatusError as e:
                 # 429 = too many requests; 502/503 = provider overloaded. Worth retrying.
                 if e.status_code in (429, 502, 503) and attempt < self.max_retries:
-                    time.sleep(self.retry_wait * (2 ** attempt))
+                    wait = self.retry_wait * (2 ** attempt)
+                    progress.send(PROGRESS_BUSY.format(seconds=wait), remember=False)
+                    time.sleep(wait)
+                    progress.repeat()  # back to what was shown before the wait
                     continue
                 if e.status_code == 429:
                     raise RateLimitExhausted(status_error_text(e)) from e
@@ -321,18 +399,21 @@ class Agent:
 
     # ----- the loop -----
 
-    def ask(self, question: str, history: list | None = None) -> AgentResult:
+    def ask(self, question: str, history: list | None = None,
+            on_progress: Callable[[str], object] | None = None) -> AgentResult:
         """Answer one question. history = earlier [{"role": "user"|"assistant", "content": str}]."""
         start = time.monotonic()
         counter = [0]  # a list, so _call_model can update it
         steps: list = []
         db_errors: list = []  # filled by _note_db_error
+        progress = Progress(on_progress)
 
         def finish(answer, reason="answer", error=None) -> AgentResult:
             return AgentResult(
                 answer=answer, steps=steps, requests=counter[0], stopped_reason=reason,
                 error=error, db_errors=db_errors, model=self.model_key,
                 elapsed_sec=round(time.monotonic() - start, 2),
+                progress_error=progress.error,
             )
 
         if self.client is None:
@@ -345,9 +426,10 @@ class Agent:
         messages += history or []
         messages.append({"role": "user", "content": question})
 
+        progress.send(PROGRESS_THINKING)
         try:
             for _ in range(self.max_steps):
-                response = self._call_model(messages, counter)
+                response = self._call_model(messages, counter, progress)
                 if not response.choices:
                     code = error_body_code(response)
                     detail = "no choices in response"
@@ -380,10 +462,14 @@ class Agent:
                     ],
                 })
                 for tc in message.tool_calls:
+                    start_message = tool_start_message(tc.function.name, tc.function.arguments)
+                    if start_message is not None:  # an unknown tool has no start message
+                        progress.send(start_message)
                     arguments, result = self._run_tool(tc.function.name, tc.function.arguments)
                     steps.append({"tool": tc.function.name, "arguments": arguments, "result": result})
                     messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
                     self._note_db_error(tc.function.name, result, db_errors)
+                    progress.send(tool_end_message(result))
 
             return finish(
                 f"I could not finish within {self.max_steps} steps. "
