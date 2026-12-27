@@ -902,3 +902,69 @@ def test_secrets_br2_error_text_is_masked(app_module, monkeypatch, app_logs):
     assert "RuntimeError: bad key ***" in text
     assert FAKE_KEY not in text
     assert records[0].exc_info is None
+
+
+# ---------- 17: config.toml problems ----------
+
+REAL_CONFIG = Path(APP_PATH).parent / "config.toml"  # only read (copied), never changed
+CONFIG_ERROR_LINES = [  # decided by us: the exact text the page shows when config.toml is bad
+    "The app is not available right now.",
+    "There is a problem with its settings. Please try again later.",
+]
+CONFIG_PROBLEMS = {  # file content for each problem; None means the file does not exist
+    "missing": None,
+    "not valid TOML": b'[agent]\ndefault_model = "no closing quote\n',
+    "no [models] section": b'[agent]\ndefault_model = "nemotron-nvidia"\n',
+}
+
+
+@pytest.fixture
+def config_path(monkeypatch, tmp_path) -> Path:
+    """Point the app's config.toml to a file in tmp_path (not created here)."""
+    path = tmp_path / "config.toml"
+    monkeypatch.setattr(agent.agent, "CONFIG_PATH", path)
+    return path
+
+
+def write_config(path: Path, content: bytes | None) -> None:
+    """Write content to the config file; None leaves it missing."""
+    if content is not None:
+        path.write_bytes(content)
+
+
+def assert_config_error_page(at: AppTest) -> None:
+    """The settings error message is shown, with no traceback and no chat input."""
+    assert_no_traceback(at)
+    texts = page_texts(at)
+    for line in CONFIG_ERROR_LINES:
+        assert any(line in t for t in texts), f"missing on the page: {line!r}"
+    assert len(at.chat_input) == 0
+
+
+@pytest.mark.parametrize("problem", list(CONFIG_PROBLEMS))
+def test_config_i1_bad_config_shows_friendly_message(fake_agent, config_path, problem):
+    fake_agent()
+    write_config(config_path, CONFIG_PROBLEMS[problem])
+    at = start_app()
+    assert_config_error_page(at)
+
+
+def test_config_i2_missing_config_logs_one_error_over_reruns(fake_agent, config_path, app_logs):
+    fake_agent()
+    assert not config_path.exists()
+    at = AppTest.from_file(APP_PATH, default_timeout=APP_TIMEOUT_SEC)
+    for _ in range(RERUNS):
+        at.run()
+    errors = [r for r in app_logs() if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+
+
+def test_config_r1_valid_config_opens_normally(fake_agent, config_path):
+    fake_agent()
+    config_path.write_bytes(REAL_CONFIG.read_bytes())
+    at = start_app()
+    assert_no_traceback(at)
+    assert len(at.chat_input) == 1
+    texts = page_texts(at)
+    for line in CONFIG_ERROR_LINES:
+        assert not any(line in t for t in texts)

@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import threading
+import tomllib
 import traceback
 
 import pandas as pd
@@ -43,14 +44,19 @@ def logged_warnings() -> tuple[set[str], threading.Lock]:
     return set(), threading.Lock()
 
 
-def warn_once(message: str) -> None:
-    """Log a warning the first time this exact text is seen in this server process."""
+def log_once(level: int, message: str) -> None:
+    """Log a message at level the first time this exact text is seen in this server process."""
     seen, lock = logged_warnings()
     with lock:  # sessions run in parallel threads
         if message in seen:
             return
         seen.add(message)
-    logger.warning("%s", message)
+    logger.log(level, "%s", message)
+
+
+def warn_once(message: str) -> None:
+    """Log a warning the first time this exact text is seen in this server process."""
+    log_once(logging.WARNING, message)
 
 
 def load_secrets(secrets) -> None:
@@ -111,7 +117,8 @@ def get_models() -> dict:
 
 @st.cache_data
 def get_default_model() -> str:
-    return os.getenv("MODEL_NAME") or load_config()["agent"]["default_model"]
+    default = load_config()["agent"]["default_model"]  # read even with MODEL_NAME: checks [agent]
+    return os.getenv("MODEL_NAME") or default
 
 
 @st.cache_data
@@ -249,15 +256,25 @@ def show_answer(msg: dict, index: int):
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
+# config.toml missing, not valid TOML, or without a needed section or key.
+# st.cache_data does not cache an exception, so a fixed file works on the next page load.
+CONFIG_ERRORS = (OSError, tomllib.TOMLDecodeError, KeyError)
+try:
+    models = get_models()
+    default = get_default_model()
+except CONFIG_ERRORS as e:
+    log_once(logging.ERROR, f"Could not use config.toml: {type(e).__name__}: {hide_keys(str(e))}")
+    st.error("The app is not available right now.\n\n"
+             "There is a problem with its settings. Please try again later.")
+    st.stop()
+
 
 # ---------- sidebar ----------
 
 with st.sidebar:
     st.header("Settings")
 
-    models = get_models()
     keys = list(models)
-    default = get_default_model()
     model_key = st.selectbox(
         "Model",
         options=keys,
