@@ -213,10 +213,122 @@ def test_long_query_is_stopped_with_a_clear_message(monkeypatch):
     assert result["error"].startswith("Query took longer than")
 
 
-def test_known_limitation_keyword_inside_text_is_blocked():
-    # Known limitation: the keyword filter also blocks a harmless SELECT when a
-    # forbidden word appears inside a string. We accept this on purpose:
-    # blocking a valid query is safer than letting a write through.
-    result = call(run_select_query,
-                  "SELECT ProductName FROM Products WHERE ProductName LIKE '%update%'")
-    assert "error" in result
+# ---------- run_select_query: comments, text and REPLACE (decided by us) ----------
+
+ORDER_COUNT = 16282  # rows in Orders (manual DB check, same as test_describe_orders)
+REPLACE_WRITE = "INTO Shippers (ShipperID, CompanyName) SELECT 9, 'x'"  # a write after REPLACE
+
+
+@pytest.mark.parametrize("sql", [
+    f"WITH x AS (SELECT 1) REPLACE {REPLACE_WRITE}",
+    f"WITH x AS (SELECT 1) REPLACE\n{REPLACE_WRITE}".lower(),
+], ids=["upper case", "lower case with line break"])
+def test_replace_statement_is_blocked_in_code(sql):
+    # REPLACE is a write. The code must stop it, not the read-only database ("SQL error").
+    error = call(run_select_query, sql).get("error", "")
+    assert not error.startswith("SQL error")
+    assert "REPLACE" in error
+    assert "is not allowed" in error
+
+
+def test_replace_function_is_allowed():
+    # The text function REPLACE() is not the REPLACE statement.
+    result = call(run_select_query, "SELECT REPLACE('a-b', '-', '+')")
+    assert result.get("rows") == [["a+b"]]
+
+
+@pytest.mark.parametrize("sql", [
+    "-- count orders\nSELECT COUNT(*) FROM Orders",
+    "/* count orders */ SELECT COUNT(*) FROM Orders",
+], ids=["-- before", "/* */ before"])
+def test_comment_before_query_is_allowed(sql):
+    assert call(run_select_query, sql).get("rows") == [[ORDER_COUNT]]
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT COUNT(*) FROM Orders -- a; b",
+    "SELECT COUNT(*) FROM Orders /* a; b */",
+    "SELECT COUNT(*) FROM Orders -- delete old rows",
+    "SELECT COUNT(*) FROM Orders; -- done",
+], ids=["-- with semicolon", "/* */ with semicolon", "-- with keyword", "after semicolon"])
+def test_comment_after_query_is_allowed(sql):
+    assert call(run_select_query, sql).get("rows") == [[ORDER_COUNT]]
+
+
+@pytest.mark.parametrize("sql, value", [
+    ("SELECT 'a;b'", "a;b"),
+    ("SELECT 'update'", "update"),
+], ids=["semicolon in text", "keyword in text"])
+def test_text_is_not_a_command(sql, value):
+    assert call(run_select_query, sql).get("rows") == [[value]]
+
+
+def test_keyword_in_quoted_column_name_is_not_a_command():
+    result = call(run_select_query, 'SELECT COUNT(*) AS "Last update" FROM Orders')
+    assert result.get("rows") == [[ORDER_COUNT]]
+    assert result.get("columns") == ["Last update"]
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT 1; DROP TABLE Orders",
+    "SELECT '--'; DROP TABLE Orders",
+    "SELECT 'it''s'; DROP TABLE Orders",
+    "SELECT 1 /* x */; DROP TABLE Orders",
+    "SELECT '/*'; DELETE FROM Orders; SELECT '*/'",
+], ids=["plain", "-- in text", "escaped quote", "comment before semicolon",
+        "comment marks in text"])
+def test_second_statement_is_still_rejected(sql):
+    assert "Only one SQL statement is allowed" in call(run_select_query, sql).get("error", "")
+
+
+@pytest.mark.parametrize("sql", [
+    "-- clean up\nDELETE FROM Orders",
+    "/* clean up */ DELETE FROM Orders",
+], ids=["after --", "after /* */"])
+def test_write_after_comment_is_still_rejected(sql):
+    assert "Only SELECT queries are allowed" in call(run_select_query, sql).get("error", "")
+
+
+@pytest.mark.parametrize("sql", ["-- only a comment", "/* only a comment */"],
+                         ids=["--", "/* */"])
+def test_only_a_comment_is_rejected_in_code(sql):
+    error = call(run_select_query, sql).get("error")
+    assert error
+    assert not error.startswith("SQL error")
+
+
+def test_two_trailing_semicolons_are_allowed():
+    assert call(run_select_query, "SELECT COUNT(*) FROM Orders;;").get("rows") == [[ORDER_COUNT]]
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT [a;b] FROM (SELECT 7 AS [a;b])",
+    "SELECT `a;b` FROM (SELECT 7 AS `a;b`)",
+], ids=["[...]", "`...`"])
+def test_semicolon_in_quoted_name_is_not_a_second_statement(sql):
+    assert call(run_select_query, sql).get("rows") == [[7]]
+
+
+def test_replace_with_comment_before_into_is_blocked_in_code():
+    # The comment becomes a space in the checked copy, so REPLACE INTO is still found.
+    error = call(run_select_query, f"WITH x AS (SELECT 1) REPLACE/**/{REPLACE_WRITE}").get("error", "")
+    assert not error.startswith("SQL error")
+    assert "REPLACE" in error
+    assert "is not allowed" in error
+
+
+# ---------- missing database and limits (spec sections 4 and 5) ----------
+
+@pytest.mark.parametrize("tool, arg", [
+    (describe_table, "Orders"),
+    (run_select_query, "SELECT COUNT(*) FROM Orders"),
+], ids=["describe_table", "run_select_query"])
+def test_missing_db_is_error_not_exception(monkeypatch, tmp_path, tool, arg):
+    monkeypatch.setattr(tools, "DB_PATH", tmp_path / "missing.db")
+    assert "error" in call(tool, arg)
+
+
+def test_limits_match_the_spec():
+    # Spec, section 5: at most 50 rows, and a query is stopped after 10 seconds.
+    assert tools.MAX_ROWS == 50
+    assert tools.QUERY_TIMEOUT_SEC == 10

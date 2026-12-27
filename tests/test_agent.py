@@ -28,7 +28,8 @@ from openai import (
     RateLimitError,
 )
 
-from agent.agent import SYSTEM_PROMPT, UNSAFE_CODE, Agent, safe_code
+import agent.agent as agent_module
+from agent.agent import SYSTEM_PROMPT, UNSAFE_CODE, Agent, load_config, safe_code
 
 API_KEY_ENV = "FAKE_AGENT_API_KEY"
 MAX_STEPS = 4
@@ -213,6 +214,75 @@ def test_one_503_then_answer(make_agent):
     assert result.stopped_reason == "answer"
     assert result.answer == "ok"
     assert result.requests == 2
+
+
+def test_one_502_then_answer(make_agent):
+    # 502 = bad gateway at the provider. Spec, section 5: retried like 429.
+    agent, _ = make_agent([http_error(InternalServerError, 502), answer("ok")])
+    result = agent.ask("Hello")
+    assert result.stopped_reason == "answer"
+    assert result.requests == 2
+
+
+RETRY_WAIT_SEC = 5  # retry_wait_sec in config.toml
+RETRIES = 3  # max_retries_on_429 in config.toml (spec, section 5)
+
+
+def test_retry_wait_grows(monkeypatch):
+    # Spec, section 5: "a growing wait". The wait doubles: 5, 10, 20.
+    waits: list = []
+    monkeypatch.setattr(agent_module.time, "sleep", waits.append)  # never really waits
+    config = copy.deepcopy(TEST_CONFIG)
+    config["agent"].update(retry_wait_sec=RETRY_WAIT_SEC, max_retries_on_429=RETRIES)
+    monkeypatch.setenv(API_KEY_ENV, "test-key")
+    agent = Agent(model_key="fake-model", config=config)
+    agent.client = FakeClient([http_error(RateLimitError, 429)])  # repeats forever
+    result = agent.ask("Hello")
+    assert waits == [5, 10, 20]
+    assert result.requests == 4
+    assert result.stopped_reason == "rate_limit"
+
+
+def test_client_has_no_own_retries_and_config_timeout(monkeypatch):
+    created: list[dict] = []
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            created.append(kwargs)
+
+    monkeypatch.setattr(agent_module, "OpenAI", FakeOpenAI)
+    monkeypatch.setenv(API_KEY_ENV, "test-key")
+    Agent(model_key="fake-model", config=TEST_CONFIG)
+    assert len(created) == 1
+    assert created[0]["max_retries"] == 0
+    assert created[0]["timeout"] == TEST_CONFIG["agent"]["request_timeout_sec"]
+
+
+def test_every_request_sends_the_3_tools_and_temperature_0(make_agent):
+    agent, fake = make_agent([tool_call("list_tables", "{}"), answer("ok")])
+    agent.ask("Which tables are there?")
+    assert len(fake.requests) == 2
+    for request in fake.requests:
+        names = [t["function"]["name"] for t in request["tools"]]
+        assert sorted(names) == ["describe_table", "list_tables", "run_select_query"]
+        assert request["temperature"] == 0
+
+
+def test_real_config_limits_match_the_spec():
+    # Spec, section 5: at most 8 steps, and up to 3 retries.
+    settings = load_config()["agent"]
+    assert settings["max_steps"] == 8
+    assert settings["max_retries_on_429"] == 3
+
+
+@pytest.mark.parametrize("rule", [
+    "Never invent numbers",
+    "Do not guess",
+    "You have read-only access",
+    "OrderDate < '2023-10-29'",
+])
+def test_system_prompt_has_rule(rule):
+    assert rule in SYSTEM_PROMPT
 
 
 def test_503_exhausted_is_an_error(make_agent):

@@ -28,7 +28,7 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - A warning or error that can happen on every Streamlit rerun goes through warn_once() or log_once() in app.py
   (once per server process).
 - Never log a tool's error text: it holds the database file path and the model's SQL. To log a database
-  failure, use only the tool name and the type from database_error_type() in agent/agent.py.
+  failure, use only the tool name and the type from database_error_type() in agent/tools.py.
 - Never log the data of a result table, only the error type.
 
 ## Structure

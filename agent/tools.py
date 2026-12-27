@@ -22,11 +22,18 @@ BINARY_COLUMNS = {"Picture", "Photo"} # image columns, useless to the model
 
 # Defence in depth: the connection is already read-only (mode=ro),
 # but we also reject anything that is not a single SELECT statement.
+# REPLACE followed by "(" is the text function REPLACE(x, y, z); any other REPLACE is the
+# write statement REPLACE INTO.
 FORBIDDEN_KEYWORDS = re.compile(
-    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX)\b",
+    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX"
+    r"|REPLACE(?!\s*\())\b",
     re.IGNORECASE,
 )
 ALLOWED_START = re.compile(r"^\s*(SELECT|WITH)\b", re.IGNORECASE)
+
+# Quote character -> the character that closes it. Inside ', " and ` a doubled closing
+# character is an escaped quote ('it''s'); inside [...] there is no escape.
+QUOTE_CLOSE = {"'": "'", '"': '"', "`": "`", "[": "]"}
 
 
 # ---------- helpers ----------
@@ -41,6 +48,52 @@ def _connect() -> sqlite3.Connection:
     deadline = time.monotonic() + QUERY_TIMEOUT_SEC
     conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 10_000)
     return conn
+
+
+def database_error_type() -> str | None:
+    """The error type if the database file cannot be opened and read, else None."""
+    # A tool's error text holds the file path and the model's SQL, so it is never logged.
+    # Opening the database again tells a missing or broken file apart from a SQL mistake.
+    try:
+        with closing(_connect()) as conn:  # _connect raises FileNotFoundError for a missing file
+            conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
+    except (OSError, sqlite3.Error) as e:
+        return type(e).__name__
+    return None
+
+
+def _mask_sql(sql: str) -> str:
+    """Copy of the query for the safety checks: comments become a space, quoted content is removed."""
+    # One pass from left to right, so a comment mark inside text is not a comment
+    # and a quote inside a comment is not text. Unclosed comments or quotes run to the end.
+    out: list[str] = []
+    i, n = 0, len(sql)
+    while i < n:
+        two = sql[i:i + 2]
+        if two == "--":
+            end = sql.find("\n", i)
+            i = n if end == -1 else end  # the line break itself is kept
+            out.append(" ")  # a space, so the words around the comment never join
+        elif two == "/*":
+            end = sql.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+            out.append(" ")
+        elif sql[i] in QUOTE_CLOSE:
+            close = QUOTE_CLOSE[sql[i]]
+            j = i + 1
+            while j < n:
+                if sql[j] == close:
+                    if close != "]" and sql[j + 1:j + 2] == close:
+                        j += 2  # doubled quote = an escaped quote inside the text
+                        continue
+                    break
+                j += 1
+            out.append(sql[i] + close)  # keep the quotes, drop what is between them
+            i = j + 1
+        else:
+            out.append(sql[i])
+            i += 1
+    return "".join(out)
 
 
 def _to_json(obj) -> str:
@@ -153,12 +206,16 @@ def run_select_query(sql: str) -> str:
         if not isinstance(sql, str) or not sql.strip():
             return _error("Parameter 'sql' is required.")
 
+        # The checks read a masked copy, so text, quoted names and comments are not commands.
+        # The database gets the original query, so text values and column names stay as written.
+        # Semicolons at the end are removed: Python's sqlite3 rejects ";;" as a second statement.
         query = sql.strip().rstrip(";").strip()
-        if ";" in query:
+        masked = _mask_sql(query).strip().rstrip(";").strip()
+        if ";" in masked:
             return _error("Only one SQL statement is allowed.")
-        if not ALLOWED_START.match(query):
+        if not ALLOWED_START.match(masked):
             return _error("Only SELECT queries are allowed. The database is read-only.")
-        bad = FORBIDDEN_KEYWORDS.search(query)
+        bad = FORBIDDEN_KEYWORDS.search(masked)
         if bad:
             return _error(f"Keyword '{bad.group(0).upper()}' is not allowed. The database is read-only.")
 
