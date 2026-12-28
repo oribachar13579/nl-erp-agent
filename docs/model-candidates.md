@@ -53,3 +53,38 @@ A single passing call shows the model *can* call tools. It says nothing yet abou
 
 - NVIDIA: `mistralai/mistral-large-4-1t-a52b`, `moonshotai/kimi-k3.1-pro`, `nvidia/nemotron-3-ultra-550b-a55b`
 - OpenRouter (free, with tools): `nvidia/nemotron-3-ultra-550b-a55b:free`, `meta/muse-ember-1.1:free`, `recursive/flint-v1.1:free`
+
+## Selection weights (set 2026-12-28, before the evaluation run)
+
+Method: lesson 5. First a pass/fail filter, then a score of 1-5 per criterion.
+Total = sum of (score x weight).
+
+| Criterion | Weight | Why |
+|---|---|---|
+| Tool-calling reliability | 0.7 | A wrong number is worse than a slow answer |
+| Cost (time and requests) | 0.2 | Both models are free, but the manager waits for the answer |
+| Integration | 0.1 | Same provider and same code, so both models get the same score |
+| Autonomy | 0 | Not relevant to this choice: it is set in our own code |
+| Privacy | filter | Pass/fail, no weight. Both pass, because the data is a public sample |
+
+How a measurement becomes a score:
+
+| Score | Correct answers (c/R) | Median time per question | Average requests per question |
+|---|---|---|---|
+| 5 | 95% or more | up to 10 s | up to 3.5 |
+| 4 | 85% or more | up to 20 s | up to 4.5 |
+| 3 | 70% or more | up to 40 s | up to 5.5 |
+| 2 | 50% or more | up to 60 s | up to 6.5 |
+| 1 | less than 50% | more than 60 s | more than 6.5 |
+
+Rules:
+- Cost score = the lower of the time score and the requests score. Time includes waiting after a 429 error.
+- Integration: 5 = a change in `config.toml` only, 3 = a small code change, 1 = separate code.
+- If the 95% Wilson intervals of the two models overlap, we cannot say which one is more reliable.
+  Both then get the same reliability score, from their combined result, and the other criteria decide.
+- If the totals are equal, the faster model is chosen.
+
+What we already knew when we set the weights: one full question per model (2026-12-12),
+6.1 s and 5 requests for Nemotron, 84.4 s and 3 requests for GLM. No evaluation results existed yet.
+
+Check again: right before the evaluation run, and whenever the model, temperature, tools or system prompt change.
