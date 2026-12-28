@@ -37,6 +37,16 @@ language and gets a correct answer from the Northwind database, without waiting 
 - If the result table cannot be drawn (for example a number too big for the table), the answer text stays, the page shows "The result table could not be displayed." instead of the table, and the SQL and the agent steps are still shown. Only the error type is logged (once per server process), never the data.
 - If the table list for the sidebar cannot be loaded (for example the database file is missing), the sidebar shows "Could not load the table list." and one error with the database error type is logged once per server process. The failure is not cached: once the database is back, the next page load shows the tables.
 - When a tool fails because the database file is missing or cannot be read, one error is logged with the tool name and the error type, even if the model still gives an answer. It never contains the question, the SQL, the tool arguments or the file path. A normal SQL mistake that the model fixes is not logged.
+- Progress messages: while the agent works, the chat shows one line that is replaced by each new message, and is gone before the answer is shown. The messages are:
+  - "Thinking about your question..." before the first model request (shown from the start).
+  - "Checking what data is available..." before list_tables.
+  - "Looking at the table Orders..." before describe_table, with the table name as it is in the database, never the model's text. If there is no such table, the arguments are invalid, or the database cannot be read: "Checking what data is available..." instead.
+  - "Getting the numbers..." before run_select_query.
+  - "That did not work. Trying another way..." after a tool returned an error.
+  - "Reading the results..." after any other tool result, also 0 rows.
+  - "The model is busy. Trying again in 5 seconds..." before a retry wait, with the real wait time. After the wait, the message shown before it is shown again.
+- Every tool call shows its own start message before the tool runs and its own end message after it. An unknown tool has no start message, only "That did not work...". Without an API key no messages are shown.
+- The messages never change what is sent to the model. If showing a message fails, the answer still arrives, later messages are still tried, and one warning with only the error type of the first failure and the model is logged.
 
 ## 5. Non-functional requirements
 - At most 8 agent steps per question (`max_steps`).

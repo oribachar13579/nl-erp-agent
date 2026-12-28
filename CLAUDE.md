@@ -30,6 +30,8 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - Never log a tool's error text: it holds the database file path and the model's SQL. To log a database
   failure, use only the tool name and the type from database_error_type() in agent/tools.py.
 - Never log the data of a result table, only the error type.
+- Progress messages are fixed texts plus a table name from the database or the wait time, never the model's
+  text or the user's question; a failure to show one is logged by type only.
 
 ## Structure
 - app.py: Streamlit UI (chat, example buttons, result table, CSV, agent steps).

@@ -10,6 +10,7 @@ import os
 import threading
 import tomllib
 import traceback
+from collections.abc import Callable
 
 import pandas as pd
 import streamlit as st
@@ -77,6 +78,7 @@ def load_secrets(secrets) -> None:
 load_secrets(st.secrets)
 
 from agent.agent import (  # noqa: E402
+    PROGRESS_THINKING,
     Agent,
     ConfigError,
     available_models,
@@ -203,10 +205,12 @@ def show_value(value, expanded: bool):
         st.code(str(value))
 
 
-def run_agent(question: str, history: list, model_key: str) -> dict:
+def run_agent(question: str, history: list, model_key: str,
+              on_progress: Callable[[str], object] | None = None) -> dict:
     """Ask the agent and return a chat message (a dict saved in the session)."""
     try:
-        result = Agent(model_key=model_key).ask(question, history=history)
+        result = Agent(model_key=model_key).ask(question, history=history,
+                                                on_progress=on_progress)
     except Exception:
         # Not logger.exception / exc_info: those would print the traceback with keys unmasked.
         logger.error("Agent crashed (model=%s):\n%s",
@@ -225,6 +229,10 @@ def run_agent(question: str, history: list, model_key: str) -> dict:
         # Only tool names and error types: never the question, the SQL or the file path.
         logger.error("Database problem in tools: %s (model=%s)",
                      hide_keys(", ".join(result.db_errors)), result.model)
+    if result.progress_error:
+        # Only the error type: its text could hold anything that was on the page.
+        logger.warning("Could not show a progress message: %s (model=%s)",
+                       hide_keys(result.progress_error), result.model)
     return {
         "role": "assistant",
         "content": result.answer,
@@ -373,7 +381,15 @@ if question:
         st.markdown(question)
 
     with st.chat_message("assistant"):
-        with st.spinner("Working on it... this can take a few seconds."):
-            reply = run_agent(question, history, model_key)
+        # One live line, replaced by each progress message (an st.status inside st.empty).
+        progress_line = st.empty()
+        progress_line.status(PROGRESS_THINKING)
+
+        def show_progress(text: str) -> None:
+            """Replace the live line with the agent's latest progress message."""
+            progress_line.status(text)
+
+        reply = run_agent(question, history, model_key, on_progress=show_progress)
+        progress_line.empty()  # gone before the answer is drawn
         st.session_state.messages.append(reply)
         show_answer(reply, len(st.session_state.messages) - 1)

@@ -123,6 +123,26 @@ def _table_names(conn: sqlite3.Connection) -> list[str]:
     return [r[0] for r in rows if r[0] not in HIDDEN_TABLES]
 
 
+def _match_table(names: list[str], table: str) -> str | None:
+    """The name in `names` that `table` refers to, or None."""
+    # Case-insensitive match, so "order details" finds "Order Details".
+    # Quotes or brackets around the name are ignored, so '"Order Details"' works too.
+    wanted = table.strip().strip("\"'`[]").strip().lower()
+    return next((n for n in names if n.lower() == wanted), None)
+
+
+def real_table_name(table: object) -> str | None:
+    """The table's name as stored in the database, or None (no such table, bad input, DB error)."""
+    # Used for progress messages: the app shows this name, never the model's text.
+    if not isinstance(table, str) or not table.strip():
+        return None
+    try:
+        with closing(_connect()) as conn:
+            return _match_table(_table_names(conn), table)
+    except Exception:  # not hidden: None is the answer, and the app then shows no table name
+        return None
+
+
 def _column_lines(conn: sqlite3.Connection, table: str) -> list[str]:
     """Describe each column of a table as "<name> <type>[ PK][ FK->Table.Column]"."""
     info = conn.execute(f"PRAGMA table_info({_quote(table)})").fetchall()
@@ -162,10 +182,7 @@ def describe_table(table: str) -> str:
 
         with closing(_connect()) as conn:
             names = _table_names(conn)
-            # Case-insensitive match, so "order details" finds "Order Details".
-            # Quotes or brackets around the name are ignored, so '"Order Details"' works too.
-            wanted = table.strip().strip("\"'`[]").strip().lower()
-            match = next((n for n in names if n.lower() == wanted), None)
+            match = _match_table(names, table)
             if match is None:
                 return _error(f"Table '{table}' does not exist. Available tables: {names}")
 

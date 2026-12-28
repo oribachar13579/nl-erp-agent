@@ -9,6 +9,7 @@ The expected values come from the spec, not from running the code.
 Run with: pytest
 """
 
+import contextlib
 import copy
 import importlib
 import json
@@ -112,7 +113,7 @@ def fake_agent(monkeypatch):
             def __init__(self, model_key=None, config=None):
                 self.model_key = model_key
 
-            def ask(self, question, history=None):
+            def ask(self, question, history=None, on_progress=None):
                 calls.append({"question": question, "history": copy.deepcopy(history),
                               "model_key": self.model_key})
                 return queue[min(len(calls) - 1, len(queue) - 1)]
@@ -545,7 +546,7 @@ def install_agent(monkeypatch, app_module, result=None, error=None) -> None:
             if error is not None:
                 raise error
 
-        def ask(self, question, history=None):
+        def ask(self, question, history=None, on_progress=None):
             return result
 
     monkeypatch.setattr(app_module, "Agent", FakeAgent)
@@ -776,7 +777,7 @@ def test_log_br5_history_is_not_logged_when_agent_crashes(app_module, monkeypatc
         def __init__(self, model_key=None, config=None):
             pass
 
-        def ask(self, question, history=None):
+        def ask(self, question, history=None, on_progress=None):
             raise RuntimeError("boom")
 
     monkeypatch.setattr(app_module, "Agent", CrashingAgent)
@@ -1173,3 +1174,101 @@ def test_db_r2_normal_sql_mistake_is_not_logged(app_module, monkeypatch, app_log
     assert "error" in json.loads(reply["steps"][0]["result"])  # the first query failed
     assert "rows" in json.loads(reply["steps"][1]["result"])  # the fixed query worked
     assert not any("run_select_query" in r.getMessage() for r in app_logs())
+
+
+# ---------- 22: progress messages (approved feature: on_progress) ----------
+
+THINKING = "Thinking about your question..."  # the first message, before any model request
+CHECKING = "Checking what data is available..."
+QUERYING = "Getting the numbers..."
+OLD_SPINNER_TEXT = "Working on it"  # the spinner text before this feature
+PROGRESS_QUESTION = "How many orders are there?"
+
+
+def all_texts(at: AppTest) -> list[str]:
+    """Every text on the page, whatever element shows it (also status labels)."""
+    # Spinners are not included: AppTest skips them, so A2 records st.spinner instead.
+    texts = page_texts(at)
+    texts += [s.label for s in at.status]
+    return texts
+
+
+def install_progress_agent(monkeypatch, texts: list[str], result: AgentResult | None) -> None:
+    """A fake Agent: ask() sends `texts` to on_progress, then returns `result` or calls st.stop().
+
+    st.stop() freezes the page in the middle of an answer, so the live message can be seen.
+    """
+    class ProgressAgent:
+        def __init__(self, model_key=None, config=None):
+            pass
+
+        def ask(self, question, history=None, on_progress=None):
+            for text in texts:
+                on_progress(text)
+            if result is None:
+                st.stop()
+            return result
+
+    monkeypatch.setattr(agent.agent, "Agent", ProgressAgent)
+
+
+def test_progress_a1_live_message_is_replaced(monkeypatch):
+    install_progress_agent(monkeypatch, [CHECKING, QUERYING], result=None)
+    at = start_app()
+    ask(at, PROGRESS_QUESTION)
+    texts = all_texts(at)
+    assert any(QUERYING in t for t in texts)
+    assert not any(CHECKING in t for t in texts)  # one line, replaced, not a growing list
+    assert_no_traceback(at)
+
+
+def test_progress_a2_thinking_is_shown_before_the_agent_sends_anything(monkeypatch):
+    spinner_texts: list[str] = []
+
+    @contextlib.contextmanager
+    def recording_spinner(text: str = "In progress...", *args, **kwargs):
+        """Stands in for st.spinner (invisible to AppTest): records its text and yields."""
+        spinner_texts.append(text)
+        yield
+
+    monkeypatch.setattr(st, "spinner", recording_spinner)
+    install_progress_agent(monkeypatch, [], result=None)
+    at = start_app()
+    ask(at, PROGRESS_QUESTION)
+    texts = all_texts(at)
+    # First: the old spinner text is gone, from the page and from any spinner.
+    assert not any(OLD_SPINNER_TEXT in t for t in texts + spinner_texts)
+    assert any(THINKING in t for t in texts)
+    assert_no_traceback(at)
+
+
+@pytest.mark.parametrize("reason", ["answer", "rate_limit"])
+def test_progress_a3_messages_are_gone_after_the_result(monkeypatch, reason):
+    message = f"Fake {reason} result text."
+    install_progress_agent(monkeypatch, [CHECKING, QUERYING],
+                           result=make_result(message, reason=reason))
+    at = start_app()
+    ask(at, PROGRESS_QUESTION)
+    texts = all_texts(at)
+    assert any(message in t for t in texts)
+    for progress in (THINKING, CHECKING, QUERYING):
+        assert not any(progress in t for t in texts), f"still on the page: {progress!r}"
+    assert_no_traceback(at)
+
+
+def test_progress_a4_progress_error_is_logged_without_the_question(app_module, monkeypatch,
+                                                                   app_logs):
+    result = AgentResult(answer="There are 830 orders.", requests=2, stopped_reason="answer",
+                         model=DEFAULT_MODEL, elapsed_sec=0.5, progress_error="RuntimeError")
+    install_agent(monkeypatch, app_module, result=result)
+    reply = app_module.run_agent(PRIVATE_QUESTION, [], DEFAULT_MODEL)
+
+    assert reply["content"] == "There are 830 orders."
+    assert reply["status"] == "answer"
+    records = app_logs()
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    text = records[0].getMessage()
+    assert "RuntimeError" in text
+    assert PRIVATE_QUESTION not in text
+    assert "maria.anders@example.com" not in text

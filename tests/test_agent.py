@@ -29,6 +29,7 @@ from openai import (
 )
 
 import agent.agent as agent_module
+import agent.tools as tools_module
 from agent.agent import SYSTEM_PROMPT, UNSAFE_CODE, Agent, load_config, safe_code
 
 API_KEY_ENV = "FAKE_AGENT_API_KEY"
@@ -506,3 +507,237 @@ def test_dns_and_ssl_errors_look_different(make_agent):
         agent, _ = make_agent([connection_error(root)])
         errors.append(agent.ask("Hello").error)
     assert errors[0] != errors[1]
+
+
+# ---------- progress messages (approved feature: on_progress) ----------
+# The exact texts were decided with the user. Every list is compared whole, in order.
+
+THINKING = "Thinking about your question..."  # before the first model request
+CHECKING = "Checking what data is available..."  # before list_tables (or an unknown table)
+QUERYING = "Getting the numbers..."  # before run_select_query
+FAILED = "That did not work. Trying another way..."  # after a tool returned {"error": ...}
+READING = "Reading the results..."  # after a tool returned anything else, also 0 rows
+
+
+def looking(table: str) -> str:
+    """The message before describe_table, with the real table name."""
+    return f"Looking at the table {table}..."
+
+
+def busy(seconds: int) -> str:
+    """The message before a retry wait, with the real wait time."""
+    return f"The model is busy. Trying again in {seconds} seconds..."
+
+
+def tool_calls(*calls: tuple[str, str, str]) -> SimpleNamespace:
+    """A response that asks for several tool calls: (name, arguments, call_id) each."""
+    return response("", [SimpleNamespace(id=call_id,
+                                         function=SimpleNamespace(name=name, arguments=args))
+                         for name, args, call_id in calls])
+
+
+def waiting_agent(monkeypatch, script: list, events: list) -> tuple[Agent, FakeClient]:
+    """An agent with the real retry settings (5 s, 3 retries); time.sleep adds ("sleep", s)."""
+    monkeypatch.setattr(agent_module.time, "sleep", lambda s: events.append(("sleep", s)))
+    config = copy.deepcopy(TEST_CONFIG)
+    config["agent"].update(retry_wait_sec=RETRY_WAIT_SEC, max_retries_on_429=RETRIES)
+    monkeypatch.setenv(API_KEY_ENV, "test-key")
+    agent = Agent(model_key="fake-model", config=config)
+    fake = FakeClient(script)
+    agent.client = fake
+    return agent, fake
+
+
+def test_progress_r1_plain_answer(make_agent):
+    agent, _ = make_agent([answer("Hi")])
+    events: list = []
+    result = agent.ask("Hello", on_progress=events.append)
+    assert events == [THINKING]
+    assert result.answer == "Hi"
+    assert result.stopped_reason == "answer"
+    assert result.progress_error is None
+
+
+def test_progress_r2_list_tables(make_agent):
+    agent, _ = make_agent([tool_call("list_tables", "{}"), answer("There are tables.")])
+    events: list = []
+    agent.ask("Which tables are there?", on_progress=events.append)
+    assert events == [THINKING, CHECKING, READING]
+
+
+@pytest.mark.parametrize("table", [
+    "Orders",
+    "order details",
+    '"Order Details"',
+], ids=["Orders", "lower case", "in double quotes"])
+def test_progress_r3_describe_table_shows_real_name(make_agent, table):
+    real_name = "Orders" if table == "Orders" else "Order Details"
+    agent, _ = make_agent([tool_call("describe_table", json.dumps({"table": table})),
+                           answer("ok")])
+    events: list = []
+    agent.ask("Describe it", on_progress=events.append)
+    assert events == [THINKING, looking(real_name), READING]
+
+
+@pytest.mark.parametrize("sql, rows", [
+    ("SELECT COUNT(*) AS n FROM Orders", 1),
+    ("SELECT OrderID FROM Orders WHERE 1 = 0", 0),
+], ids=["with rows", "0 rows"])
+def test_progress_r4_query(make_agent, sql, rows):
+    agent, _ = make_agent([tool_call("run_select_query", json.dumps({"sql": sql})),
+                           answer("ok")])
+    events: list = []
+    result = agent.ask("Count", on_progress=events.append)
+    assert events == [THINKING, QUERYING, READING]
+    assert json.loads(result.steps[0]["result"])["row_count"] == rows  # really the case named
+
+
+def test_progress_i1_failed_query_then_fixed(make_agent):
+    agent, _ = make_agent([
+        tool_call("run_select_query", json.dumps({"sql": "SELECT NoSuchColumn FROM Orders"})),
+        tool_call("run_select_query", json.dumps({"sql": "SELECT COUNT(*) FROM Orders"}),
+                  call_id="call_2"),
+        answer("Fixed it."),
+    ])
+    events: list = []
+    agent.ask("Count orders", on_progress=events.append)
+    assert events == [THINKING, QUERYING, FAILED, QUERYING, READING]
+
+
+@pytest.mark.parametrize("raw", [
+    '{"table": "NoSuchTable"}',
+    "{}",
+    '{"table": 5}',
+    "{not json",
+    '["Orders"]',
+], ids=["no such table", "no table", "table is a number", "not JSON", "a list"])
+def test_progress_i2_describe_table_bad_arguments(make_agent, raw):
+    agent, _ = make_agent([tool_call("describe_table", raw), answer("ok")])
+    events: list = []
+    agent.ask("Describe", on_progress=events.append)
+    assert events == [THINKING, CHECKING, FAILED]
+
+
+def test_progress_i3_unknown_tool(make_agent):
+    agent, _ = make_agent([tool_call("drop_everything", "{}"), answer("ok")])
+    events: list = []
+    agent.ask("Do it", on_progress=events.append)
+    assert events == [THINKING, FAILED]
+
+
+def test_progress_i4_database_missing(make_agent, monkeypatch, tmp_path):
+    monkeypatch.setattr(tools_module, "DB_PATH", tmp_path / "missing.db")
+    agent, _ = make_agent([tool_call("describe_table", json.dumps({"table": "Orders"})),
+                           answer("The database is not available.")])
+    events: list = []
+    result = agent.ask("Describe Orders", on_progress=events.append)
+    assert events == [THINKING, CHECKING, FAILED]
+    assert result.stopped_reason == "answer"
+    assert result.answer == "The database is not available."
+
+
+def test_progress_b1_two_tool_calls_in_one_response(make_agent):
+    agent, _ = make_agent([
+        tool_calls(("list_tables", "{}", "call_1"),
+                   ("describe_table", json.dumps({"table": "Orders"}), "call_2")),
+        answer("ok"),
+    ])
+    events: list = []
+    agent.ask("Tell me about Orders", on_progress=events.append)
+    assert events == [THINKING, CHECKING, READING, looking("Orders"), READING]
+
+
+@pytest.mark.parametrize("cls, status", [
+    (RateLimitError, 429),
+    (InternalServerError, 502),
+    (InternalServerError, 503),
+], ids=["429", "502", "503"])
+def test_progress_w1_busy_before_every_wait(monkeypatch, cls, status):
+    events: list = []
+    agent, fake = waiting_agent(monkeypatch, [http_error(cls, status)], events)  # repeats
+    agent.ask("Hello", on_progress=events.append)
+    assert events == [
+        THINKING, busy(5), ("sleep", 5),
+        THINKING, busy(10), ("sleep", 10),
+        THINKING, busy(20), ("sleep", 20),
+        THINKING,
+    ]
+    assert len(fake.requests) == 4
+
+
+def test_progress_w2_wait_after_a_tool_repeats_the_last_message(monkeypatch):
+    events: list = []
+    agent, _ = waiting_agent(monkeypatch, [tool_call("list_tables", "{}"),
+                                           http_error(RateLimitError, 429),
+                                           answer("ok")], events)
+    agent.ask("Which tables are there?", on_progress=events.append)
+    assert events == [THINKING, CHECKING, READING, busy(5), ("sleep", 5), READING]
+
+
+@pytest.mark.parametrize("name, args, start", [
+    ("list_tables", "{}", CHECKING),
+    ("describe_table", json.dumps({"table": "Orders"}), looking("Orders")),
+    ("run_select_query", json.dumps({"sql": "SELECT 1"}), QUERYING),
+], ids=["list_tables", "describe_table", "run_select_query"])
+def test_progress_t1_start_message_comes_before_the_tool_runs(make_agent, monkeypatch,
+                                                              name, args, start):
+    events: list = []
+
+    def fake_tool(**kwargs) -> str:
+        events.append("tool ran")
+        return "{}"
+
+    monkeypatch.setitem(agent_module.TOOL_FUNCTIONS, name, fake_tool)
+    agent, _ = make_agent([tool_call(name, args), answer("ok")])
+    agent.ask("Go", on_progress=events.append)
+    assert events == [THINKING, start, "tool ran", READING]
+
+
+def test_progress_m1_requests_to_the_model_do_not_change(make_agent):
+    script = [
+        tool_call("list_tables", "{}"),
+        tool_call("run_select_query", json.dumps({"sql": "SELECT NoSuchColumn FROM Orders"}),
+                  call_id="call_2"),
+        answer("ok"),
+    ]
+    agent_without, fake_without = make_agent(script)
+    agent_without.ask("Count orders")
+    agent_with, fake_with = make_agent(script)
+    agent_with.ask("Count orders", on_progress=lambda text: None)
+    assert len(fake_with.requests) == 3
+    assert fake_with.requests == fake_without.requests
+
+
+def test_progress_m2_no_api_key_no_messages(monkeypatch):
+    monkeypatch.delenv(API_KEY_ENV, raising=False)
+    agent = Agent(model_key="fake-model", config=TEST_CONFIG)
+    events: list = []
+    agent.ask("Hello", on_progress=events.append)
+    assert events == []
+
+
+def test_progress_f1_broken_callback_does_not_stop_the_answer(make_agent):
+    def broken(text: str) -> None:
+        raise RuntimeError("private words")
+
+    agent, fake = make_agent([tool_call("list_tables", "{}"), answer("There are tables.")])
+    result = agent.ask("Which tables are there?", on_progress=broken)
+    assert result.answer == "There are tables."
+    assert result.stopped_reason == "answer"
+    assert len(fake.requests) == 2
+    assert len(result.steps) == 1
+    assert result.progress_error == "RuntimeError"  # the type only, never the text
+
+
+class StopRun(BaseException):
+    """Like Streamlit's StopException: a BaseException that is not an Exception."""
+
+
+def test_progress_f2_base_exception_is_not_caught(make_agent):
+    def stop(text: str) -> None:
+        raise StopRun
+
+    agent, fake = make_agent([answer("should not be used")])
+    with pytest.raises(StopRun):
+        agent.ask("Hello", on_progress=stop)
+    assert fake.requests == []
