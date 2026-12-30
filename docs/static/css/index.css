@@ -127,7 +127,7 @@ code {
   border-radius: 4px;
 }
 
-/* Places kept for the video and the chart */
+/* Place kept for the video */
 .placeholder {
   display: flex;
   align-items: center;
@@ -145,8 +145,12 @@ code {
   aspect-ratio: 16 / 9;
 }
 
-.placeholder-chart {
-  aspect-ratio: 2 / 1;
+/* Model comparison chart: always as wide as the page content */
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 1.5rem;
 }
 
 /* The three tools */
