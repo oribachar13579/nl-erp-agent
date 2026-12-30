@@ -1,0 +1,38 @@
+{
+ "id": "N3",
+ "question": "Looking only at orders placed in 2020: among ship countries with at least 50 orders, which 3 had the highest share of late shipments? Compare by calendar day.",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:49:35+02:00",
+   "our_side": false,
+   "answer": "For orders placed in **2020**, among ship countries with at least 50 orders, the three with the highest share of late shipments (shipped after the required date, compared by calendar day) were:\n\n1. **Mexico** – 32.81 % late (21 of 64 orders)  \n2. **Germany** – 29.27 % late (60 of 205 orders)  \n3. **Argentina** – 27.59 % late (16 of 58 orders)",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH orders_2020 AS (\n    SELECT\n        ShipCountry,\n        OrderID,\n        date(RequiredDate) AS req_date,\n        date(ShippedDate) AS ship_date\n    FROM Orders\n    WHERE strftime('%Y', OrderDate) = '2020'\n      AND RequiredDate IS NOT NULL\n      AND ShippedDate IS NOT NULL\n),\ncountry_stats AS (\n    SELECT\n        ShipCountry,\n        COUNT(*) AS total_orders,\n        SUM(CASE WHEN ship_date > req_date THEN 1 ELSE 0 END) AS late_orders\n    FROM orders_2020\n    GROUP BY ShipCountry\n    HAVING COUNT(*) >= 50\n)\nSELECT\n    ShipCountry AS \"Ship Country\",\n    total_orders AS \"Total Orders\",\n    late_orders AS \"Late Orders\",\n    ROUND(100.0 * late_orders / total_orders, 2) AS \"Late Shipment Share (%)\"\nFROM country_stats\nORDER BY \"Late Shipment Share (%)\" DESC\nLIMIT 3;"
+     },
+     "result": "{\"sql\": \"WITH orders_2020 AS (\\n    SELECT\\n        ShipCountry,\\n        OrderID,\\n        date(RequiredDate) AS req_date,\\n        date(ShippedDate) AS ship_date\\n    FROM Orders\\n    WHERE strftime('%Y', OrderDate) = '2020'\\n      AND RequiredDate IS NOT NULL\\n      AND ShippedDate IS NOT NULL\\n),\\ncountry_stats AS (\\n    SELECT\\n        ShipCountry,\\n        COUNT(*) AS total_orders,\\n        SUM(CASE WHEN ship_date > req_date THEN 1 ELSE 0 END) AS late_orders\\n    FROM orders_2020\\n    GROUP BY ShipCountry\\n    HAVING COUNT(*) >= 50\\n)\\nSELECT\\n    ShipCountry AS \\\"Ship Country\\\",\\n    total_orders AS \\\"Total Orders\\\",\\n    late_orders AS \\\"Late Orders\\\",\\n    ROUND(100.0 * late_orders / total_orders, 2) AS \\\"Late Shipment Share (%)\\\"\\nFROM country_stats\\nORDER BY \\\"Late Shipment Share (%)\\\" DESC\\nLIMIT 3\", \"columns\": [\"Ship Country\", \"Total Orders\", \"Late Orders\", \"Late Shipment Share (%)\"], \"rows\": [[\"Mexico\", 64, 21, 32.81], [\"Germany\", 205, 60, 29.27], [\"Argentina\", 58, 16, 27.59]], \"row_count\": 3, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 5.55,
+   "progress_error": null
+  }
+ ]
+}

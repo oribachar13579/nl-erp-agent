@@ -42,6 +42,9 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - .streamlit/config.toml: the Streamlit theme (colors for light and dark, heading sizes). Not the agent's config.
 - data/northwind.db: the database (read-only).
 - docs/spec.md: the specification (what the app must do). docs/: use case, data notes, model candidates.
+- evaluation/: the model comparison. run_evaluation.py asks a model all questions, checker.py checks the answers,
+  grade.py computes the results, chart.py draws them. reference/: the correct answers. results/: saved answers and
+  results; never edit them by hand.
 - tests/: pytest tests. scripts/: helper scripts.
 
 ## Do / Don't

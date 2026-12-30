@@ -1,0 +1,38 @@
+{
+ "id": "A2",
+ "question": "Who are our best customers?",
+ "group": "edge",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:50:41+02:00",
+   "our_side": false,
+   "answer": "Your top 10 customers by total revenue (all time) are:\n\n1. **B's Beverages** (UK) – $6.15 M  \n2. **Hungry Coyote Import Store** (USA) – $5.70 M  \n3. **Rancho grande** (Argentina) – $5.56 M  \n4. **Gourmet Lanchonetes** (Brazil) – $5.55 M  \n5. **Ana Trujillo Emparedados y helados** (Mexico) – $5.53 M  \n6. **Ricardo Adocicados** (Brazil) – $5.52 M  \n7. **Folies gourmandes** (France) – $5.51 M  \n8. **Let's Stop N Shop** (USA) – $5.46 M  \n9. **LILA-Supermercado** (Venezuela) – $5.44 M  \n10. **Princesa Isabel Vinhos** (Portugal) – $5.44 M  \n\nRevenue is calculated as the sum of `UnitPrice × Quantity × (1 − Discount)` across all order lines.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    c.CustomerID,\n    c.CompanyName AS \"Customer name\",\n    c.ContactName AS \"Contact person\",\n    c.Country,\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS \"Total revenue\"\nFROM Customers c\nJOIN Orders o ON c.CustomerID = o.CustomerID\nJOIN \"Order Details\" od ON o.OrderID = od.OrderID\nGROUP BY c.CustomerID, c.CompanyName, c.ContactName, c.Country\nORDER BY \"Total revenue\" DESC\nLIMIT 10;"
+     },
+     "result": "{\"sql\": \"SELECT \\n    c.CustomerID,\\n    c.CompanyName AS \\\"Customer name\\\",\\n    c.ContactName AS \\\"Contact person\\\",\\n    c.Country,\\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS \\\"Total revenue\\\"\\nFROM Customers c\\nJOIN Orders o ON c.CustomerID = o.CustomerID\\nJOIN \\\"Order Details\\\" od ON o.OrderID = od.OrderID\\nGROUP BY c.CustomerID, c.CompanyName, c.ContactName, c.Country\\nORDER BY \\\"Total revenue\\\" DESC\\nLIMIT 10\", \"columns\": [\"CustomerID\", \"Customer name\", \"Contact person\", \"Country\", \"Total revenue\"], \"rows\": [[\"BSBEV\", \"B's Beverages\", \"Victoria Ashworth\", \"UK\", 6154115.34], [\"HUNGC\", \"Hungry Coyote Import Store\", \"Yoshi Latimer\", \"USA\", 5698023.67], [\"RANCH\", \"Rancho grande\", \"Sergio Gutiérrez\", \"Argentina\", 5559110.08], [\"GOURL\", \"Gourmet Lanchonetes\", \"André Fonseca\", \"Brazil\", 5552309.805], [\"ANATR\", \"Ana Trujillo Emparedados y helados\", \"Ana Trujillo\", \"Mexico\", 5534356.65], [\"RICAR\", \"Ricardo Adocicados\", \"Janete Limeira\", \"Brazil\", 5524517.31], [\"FOLIG\", \"Folies gourmandes\", \"Martine Rancé\", \"France\", 5505502.85], [\"LETSS\", \"Let's Stop N Shop\", \"Jaime Yorres\", \"USA\", 5462198.0225], [\"LILAS\", \"LILA-Supermercado\", \"Carlos González\", \"Venezuela\", 5437438.34], [\"PRINI\", \"Princesa Isabel Vinhos\", \"Isabel de Castro\", \"Portugal\", 5436770.55]], \"row_count\": 10, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 5.53,
+   "progress_error": null
+  }
+ ]
+}

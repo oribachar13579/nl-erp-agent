@@ -1,0 +1,59 @@
+{
+ "id": "N1",
+ "question": "Revenue fell from 2021 to 2022. Which product category contributed most to the drop, and by how much?",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:01:10+02:00",
+   "our_side": false,
+   "answer": "The **Beverages** category accounted for the largest revenue drop from 2021 to 2022, falling from **$16,957,219** to **$8,253,251**—a decrease of **$8,703,968**. \n\n*Date range used:* orders with `OrderDate >= '2021-01-01' AND OrderDate < '2023-01-01'` (covers all of 2021 and 2022).",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "describe_table",
+     "arguments": {
+      "table": "Orders"
+     },
+     "result": "{\"table\": \"Orders\", \"row_count\": 16282, \"columns\": [{\"name\": \"OrderID\", \"type\": \"INTEGER\", \"primary_key\": true}, {\"name\": \"CustomerID\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"EmployeeID\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"OrderDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"RequiredDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"ShippedDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"ShipVia\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"Freight\", \"type\": \"NUMERIC\", \"primary_key\": false}, {\"name\": \"ShipName\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipAddress\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipCity\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipRegion\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipPostalCode\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipCountry\", \"type\": \"TEXT\", \"primary_key\": false}], \"sample_rows\": [{\"OrderID\": 10248, \"CustomerID\": \"VINET\", \"EmployeeID\": 5, \"OrderDate\": \"2016-07-04\", \"RequiredDate\": \"2016-08-01\", \"ShippedDate\": \"2016-07-16\", \"ShipVia\": 3, \"Freight\": 16.75, \"ShipName\": \"Vins et alcools Chevalier\", \"ShipAddress\": \"59 rue de l-Abbaye\", \"ShipCity\": \"Reims\", \"ShipRegion\": \"Western Europe\", \"ShipPostalCode\": \"51100\", \"ShipCountry\": \"France\"}, {\"OrderID\": 10249, \"CustomerID\": \"TOMSP\", \"EmployeeID\": 6, \"OrderDate\": \"2016-07-05\", \"RequiredDate\": \"2016-08-16\", \"ShippedDate\": \"2016-07-10\", \"ShipVia\": 1, \"Freight\": 22.25, \"ShipName\": \"Toms Spezialitäten\", \"ShipAddress\": \"Luisenstr. 48\", \"ShipCity\": \"Münster\", \"ShipRegion\": \"Western Europe\", \"ShipPostalCode\": \"44087\", \"ShipCountry\": \"Germany\"}, {\"OrderID\": 10250, \"CustomerID\": \"HANAR\", \"EmployeeID\": 4, \"OrderDate\": \"2016-07-08\", \"RequiredDate\": \"2016-08-05\", \"ShippedDate\": \"2016-07-12\", \"ShipVia\": 2, \"Freight\": 25, \"ShipName\": \"Hanari Carnes\", \"ShipAddress\": \"Rua do Paço, 67\", \"ShipCity\": \"Rio de Janeiro\", \"ShipRegion\": \"South America\", \"ShipPostalCode\": \"05454-876\", \"ShipCountry\": \"Brazil\"}]}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    c.CategoryName,\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue_2021\nFROM \"Order Details\" od\nJOIN Orders o ON od.OrderID = o.OrderID\nJOIN Products p ON od.ProductID = p.ProductID\nJOIN Categories c ON p.CategoryID = c.CategoryID\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\nGROUP BY c.CategoryName\nORDER BY revenue_2021 DESC\nLIMIT 50"
+     },
+     "result": "{\"sql\": \"SELECT \\n    c.CategoryName,\\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue_2021\\nFROM \\\"Order Details\\\" od\\nJOIN Orders o ON od.OrderID = o.OrderID\\nJOIN Products p ON od.ProductID = p.ProductID\\nJOIN Categories c ON p.CategoryID = c.CategoryID\\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\\nGROUP BY c.CategoryName\\nORDER BY revenue_2021 DESC\\nLIMIT 50\", \"columns\": [\"CategoryName\", \"revenue_2021\"], \"rows\": [[\"Beverages\", 8703968.0], [\"Confections\", 6097588.8], [\"Meat/Poultry\", 5920568.32], [\"Dairy Products\", 5277593.2], [\"Condiments\", 5126061.4], [\"Seafood\", 4568692.17], [\"Produce\", 3047637.6], [\"Grains/Cereals\", 2613440.25]], \"row_count\": 8, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    c.CategoryName,\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue_2022\nFROM \"Order Details\" od\nJOIN Orders o ON od.OrderID = o.OrderID\nJOIN Products p ON od.ProductID = p.ProductID\nJOIN Categories c ON p.CategoryID = c.CategoryID\nWHERE o.OrderDate >= '2022-01-01' AND o.OrderDate < '2023-01-01'\nGROUP BY c.CategoryName\nORDER BY revenue_2022 DESC\nLIMIT 50"
+     },
+     "result": "{\"sql\": \"SELECT \\n    c.CategoryName,\\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue_2022\\nFROM \\\"Order Details\\\" od\\nJOIN Orders o ON od.OrderID = o.OrderID\\nJOIN Products p ON od.ProductID = p.ProductID\\nJOIN Categories c ON p.CategoryID = c.CategoryID\\nWHERE o.OrderDate >= '2022-01-01' AND o.OrderDate < '2023-01-01'\\nGROUP BY c.CategoryName\\nORDER BY revenue_2022 DESC\\nLIMIT 50\", \"columns\": [\"CategoryName\", \"revenue_2022\"], \"rows\": [[\"Beverages\", 8253251.0], [\"Confections\", 5923855.76], [\"Meat/Poultry\", 5705346.95], [\"Dairy Products\", 5161237.2], [\"Condiments\", 4969394.25], [\"Seafood\", 4361796.72], [\"Produce\", 2873469.55], [\"Grains/Cereals\", 2493714.75]], \"row_count\": 8, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    c.CategoryName,\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS rev_2021,\n    SUM(CASE WHEN o.OrderDate >= '2022-01-01' AND o.OrderDate < '2023-01-01' THEN od.UnitPrice * od.Quantity * (1 - od.Discount) ELSE 0 END) AS rev_2022,\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) - SUM(CASE WHEN o.OrderDate >= '2022-01-01' AND o.OrderDate < '2023-01-01' THEN od.UnitPrice * od.Quantity * (1 - od.Discount) ELSE 0 END) AS drop_amount\nFROM \"Order Details\" od\nJOIN Orders o ON od.OrderID = o.OrderID\nJOIN Products p ON od.ProductID = p.ProductID\nJOIN Categories c ON p.CategoryID = c.CategoryID\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2023-01-01'\nGROUP BY c.CategoryName\nORDER BY drop_amount DESC\nLIMIT 1"
+     },
+     "result": "{\"sql\": \"SELECT \\n    c.CategoryName,\\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS rev_2021,\\n    SUM(CASE WHEN o.OrderDate >= '2022-01-01' AND o.OrderDate < '2023-01-01' THEN od.UnitPrice * od.Quantity * (1 - od.Discount) ELSE 0 END) AS rev_2022,\\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) - SUM(CASE WHEN o.OrderDate >= '2022-01-01' AND o.OrderDate < '2023-01-01' THEN od.UnitPrice * od.Quantity * (1 - od.Discount) ELSE 0 END) AS drop_amount\\nFROM \\\"Order Details\\\" od\\nJOIN Orders o ON od.OrderID = o.OrderID\\nJOIN Products p ON od.ProductID = p.ProductID\\nJOIN Categories c ON p.CategoryID = c.CategoryID\\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2023-01-01'\\nGROUP BY c.CategoryName\\nORDER BY drop_amount DESC\\nLIMIT 1\", \"columns\": [\"CategoryName\", \"rev_2021\", \"rev_2022\", \"drop_amount\"], \"rows\": [[\"Beverages\", 16957219.0, 8253251.0, 8703968.0]], \"row_count\": 1, \"truncated\": false}"
+    }
+   ],
+   "requests": 6,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 55.73,
+   "progress_error": null
+  }
+ ]
+}

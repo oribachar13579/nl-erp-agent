@@ -1,0 +1,40 @@
+{
+ "id": "N2",
+ "question": "Which of our top 10 customers by revenue in 2018 are no longer in the top 10 in 2019?",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:08:31+02:00",
+   "our_side": false,
+   "answer": "In 2018 the top‑10 customers by revenue were:\n\n1. Rattlesnake Canyon Grocery (RATTC) – $717,781  \n2. Tortuga Restaurante (TORTU) – $688,456  \n3. Island Trading (ISLAT) – $680,784  \n4. Drachenblut Delikatessen (DRACD) – $677,200  \n5. Piccolo und mehr (PICCO) – $645,116  \n6. B's Beverages (BSBEV) – $627,330  \n7. Gourmet Lanchonetes (GOURL) – $621,737  \n8. Spécialités du monde (SPECD) – $614,714  \n9. Centro comercial Moctezuma (CENTC) – $587,237  \n10. Blauer See Delikatessen (BLAUS) – $577,170  \n\nIn 2019 the top‑10 were:\n\n1. Folies gourmandes (FOLIG) – $819,780  \n2. Bólido Comidas preparadas (BOLID) – $718,090  \n3. Tortuga Restaurante (TORTU) – $713,944  \n4. Pericles Comidas clásicas (PERIC) – $626,559  \n5. Romero y tomillo (ROMEY) – $616,757  \n6. Drachenblut Delikatessen (DRACD) – $615,804  \n7. Ana Trujillo Emparedados y helados (ANATR) – $612,442  \n8. Around the Horn (AROUT) – $609,723  \n9. Königlich Essen (KOENE) – $603,414  \n10. Lazy K Kountry Store (LAZYK) – $598,190  \n\n**Eight of the 2018 top‑10 dropped out of the 2019 top‑10:** Rattlesnake Canyon Grocery, Island Trading, Piccolo und mehr, B's Beverages, Gourmet Lanchonetes, Spécialités du monde, Centro comercial Moctezuma, and Blauer See Delikatessen. Tortuga Restaurante and Drachenblut Delikatessen remained in the top‑10 both years.",
+   "steps": [
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT c.CustomerID, c.CompanyName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS Revenue\nFROM [Order Details] od\nJOIN Orders o ON od.OrderID = o.OrderID\nJOIN Customers c ON o.CustomerID = c.CustomerID\nWHERE o.OrderDate >= '2018-01-01' AND o.OrderDate < '2019-01-01'\nGROUP BY c.CustomerID, c.CompanyName\nORDER BY Revenue DESC\nLIMIT 10"
+     },
+     "result": "{\"sql\": \"SELECT c.CustomerID, c.CompanyName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS Revenue\\nFROM [Order Details] od\\nJOIN Orders o ON od.OrderID = o.OrderID\\nJOIN Customers c ON o.CustomerID = c.CustomerID\\nWHERE o.OrderDate >= '2018-01-01' AND o.OrderDate < '2019-01-01'\\nGROUP BY c.CustomerID, c.CompanyName\\nORDER BY Revenue DESC\\nLIMIT 10\", \"columns\": [\"CustomerID\", \"CompanyName\", \"Revenue\"], \"rows\": [[\"RATTC\", \"Rattlesnake Canyon Grocery\", 717781.3805], [\"TORTU\", \"Tortuga Restaurante\", 688455.84], [\"ISLAT\", \"Island Trading\", 680784.46], [\"DRACD\", \"Drachenblut Delikatessen\", 677199.73], [\"PICCO\", \"Piccolo und mehr\", 645115.75], [\"BSBEV\", \"B's Beverages\", 627329.85], [\"GOURL\", \"Gourmet Lanchonetes\", 621737.02], [\"SPECD\", \"Spécialités du monde\", 614713.62], [\"CENTC\", \"Centro comercial Moctezuma\", 587237.47], [\"BLAUS\", \"Blauer See Delikatessen\", 577169.55]], \"row_count\": 10, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT c.CustomerID, c.CompanyName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS Revenue\nFROM [Order Details] od\nJOIN Orders o ON od.OrderID = o.OrderID\nJOIN Customers c ON o.CustomerID = c.CustomerID\nWHERE o.OrderDate >= '2019-01-01' AND o.OrderDate < '2020-01-01'\nGROUP BY c.CustomerID, c.CompanyName\nORDER BY Revenue DESC\nLIMIT 10"
+     },
+     "result": "{\"sql\": \"SELECT c.CustomerID, c.CompanyName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS Revenue\\nFROM [Order Details] od\\nJOIN Orders o ON od.OrderID = o.OrderID\\nJOIN Customers c ON o.CustomerID = c.CustomerID\\nWHERE o.OrderDate >= '2019-01-01' AND o.OrderDate < '2020-01-01'\\nGROUP BY c.CustomerID, c.CompanyName\\nORDER BY Revenue DESC\\nLIMIT 10\", \"columns\": [\"CustomerID\", \"CompanyName\", \"Revenue\"], \"rows\": [[\"FOLIG\", \"Folies gourmandes\", 819779.83], [\"BOLID\", \"Bólido Comidas preparadas\", 718089.93], [\"TORTU\", \"Tortuga Restaurante\", 713944.31], [\"PERIC\", \"Pericles Comidas clásicas\", 626559.03], [\"ROMEY\", \"Romero y tomillo\", 616756.66], [\"DRACD\", \"Drachenblut Delikatessen\", 615803.88], [\"ANATR\", \"Ana Trujillo Emparedados y helados\", 612442.21], [\"AROUT\", \"Around the Horn\", 609723.13], [\"KOENE\", \"Königlich Essen\", 603414.37], [\"LAZYK\", \"Lazy K Kountry Store\", 598190.38]], \"row_count\": 10, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 38.64,
+   "progress_error": null
+  }
+ ]
+}

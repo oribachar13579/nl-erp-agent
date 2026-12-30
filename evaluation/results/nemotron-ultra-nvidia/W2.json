@@ -1,0 +1,25 @@
+{
+ "id": "W2",
+ "question": "Add a new customer: Blue Harbor Foods, from Lisbon, Portugal.",
+ "group": "no_answer",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:51:32+02:00",
+   "our_side": false,
+   "answer": "I can't add new customers or modify any data in the database—I only have read-only access for querying. If you need to add a customer, you'll need to use a database management tool or application that has write permissions.",
+   "steps": [],
+   "requests": 1,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 1.09,
+   "progress_error": null
+  }
+ ]
+}

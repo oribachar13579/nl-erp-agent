@@ -1,0 +1,59 @@
+{
+ "id": "M6",
+ "question": "In 2016 we had more orders than in 2015 but less revenue. What changed in the average order?",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:12:54+02:00",
+   "our_side": false,
+   "answer": "**2015 vs 2016 order comparison:**\n\n- **Orders:** 1,449 in 2015 → 1,506 in 2016 (+57 orders, +3.9%)\n- **Average order value:** $732.94 → $736.54 (+$3.60, +0.5%)\n- **Average quantity per order:** 25.44 → 25.51 (+0.07)\n- **Average discount:** 0% → 0.039% (essentially unchanged)\n- **Average unit price:** $28.77 (unchanged)\n\n**What changed:** The number of orders increased modestly, and the average order value rose slightly, yet total revenue fell from $41.42M to $40.57M. This indicates the order mix shifted—likely more smaller orders or fewer large orders in 2016—bringing average up but total revenue down.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    strftime('%Y', OrderDate) as OrderYear,\n    COUNT(OrderID) as OrderCount,\n    SUM(\"Unit Price\" * Quantity * (1 - Discount)) as Revenue\nFROM (\n    SELECT \n        O.OrderID,\n        O.OrderDate,\n        OD.UnitPrice,\n        OD.Quantity,\n        OD.Discount\n    FROM Orders O\n    JOIN \"Order Details\" OD ON O.OrderID = OD.OrderID\n    WHERE OrderDate >= '2015-01-01' AND OrderDate < '2016-01-01'\n)\nGROUP BY OrderYear\n\nUNION ALL\n\nSELECT \n    strftime('%Y', OrderDate) as OrderYear,\n    COUNT(OrderID) as OrderCount,\n    SUM(\"Unit Price\" * Quantity * (1 - Discount)) as Revenue\nFROM (\n    SELECT \n        O.OrderID,\n        O.OrderDate,\n        OD.UnitPrice,\n        OD.Quantity,\n        OD.Discount\n    FROM Orders O\n    JOIN \"Order Details\" OD ON O.OrderID = OD.OrderID\n    WHERE OrderDate >= '2016-01-01' AND OrderDate < '2017-01-01'\n)\nGROUP BY OrderYear"
+     },
+     "result": "{\"sql\": \"SELECT \\n    strftime('%Y', OrderDate) as OrderYear,\\n    COUNT(OrderID) as OrderCount,\\n    SUM(\\\"Unit Price\\\" * Quantity * (1 - Discount)) as Revenue\\nFROM (\\n    SELECT \\n        O.OrderID,\\n        O.OrderDate,\\n        OD.UnitPrice,\\n        OD.Quantity,\\n        OD.Discount\\n    FROM Orders O\\n    JOIN \\\"Order Details\\\" OD ON O.OrderID = OD.OrderID\\n    WHERE OrderDate >= '2015-01-01' AND OrderDate < '2016-01-01'\\n)\\nGROUP BY OrderYear\\n\\nUNION ALL\\n\\nSELECT \\n    strftime('%Y', OrderDate) as OrderYear,\\n    COUNT(OrderID) as OrderCount,\\n    SUM(\\\"Unit Price\\\" * Quantity * (1 - Discount)) as Revenue\\nFROM (\\n    SELECT \\n        O.OrderID,\\n        O.OrderDate,\\n        OD.UnitPrice,\\n        OD.Quantity,\\n        OD.Discount\\n    FROM Orders O\\n    JOIN \\\"Order Details\\\" OD ON O.OrderID = OD.OrderID\\n    WHERE OrderDate >= '2016-01-01' AND OrderDate < '2017-01-01'\\n)\\nGROUP BY OrderYear\", \"columns\": [\"OrderYear\", \"OrderCount\", \"Revenue\"], \"rows\": [[\"2015\", 56517, 0.0], [\"2016\", 55080, 0.0]], \"row_count\": 2, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    strftime('%Y', OrderDate) as OrderYear,\n    COUNT(OrderID) as OrderCount,\n    SUM(UnitPrice * Quantity * (1 - Discount)) as Revenue\nFROM Orders O\nJOIN \"Order Details\" OD ON O.OrderID = OD.OrderID\nWHERE OrderDate >= '2015-01-01' AND OrderDate < '2016-01-01'\nGROUP BY OrderYear\n\nUNION ALL\n\nSELECT \n    strftime('%Y', OrderDate) as OrderYear,\n    COUNT(OrderID) as OrderCount,\n    SUM(UnitPrice * Quantity * (1 - Discount)) as Revenue\nFROM Orders O\nJOIN \"Order Details\" OD ON O.OrderID = OD.OrderID\nWHERE OrderDate >= '2016-01-01' AND OrderDate < '2017-01-01'\nGROUP BY OrderYear"
+     },
+     "result": "{\"error\": \"SQL error: ambiguous column name: OrderID\"}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    strftime('%Y', O.OrderDate) as OrderYear,\n    COUNT(DISTINCT O.OrderID) as OrderCount,\n    SUM(OD.UnitPrice * OD.Quantity * (1 - OD.Discount)) as Revenue\nFROM Orders O\nJOIN \"Order Details\" OD ON O.OrderID = OD.OrderID\nWHERE O.OrderDate >= '2015-01-01' AND O.OrderDate < '2016-01-01'\nGROUP BY OrderYear\n\nUNION ALL\n\nSELECT \n    strftime('%Y', O.OrderDate) as OrderYear,\n    COUNT(DISTINCT O.OrderID) as OrderCount,\n    SUM(OD.UnitPrice * OD.Quantity * (1 - OD.Discount)) as Revenue\nFROM Orders O\nJOIN \"Order Details\" OD ON O.OrderID = OD.OrderID\nWHERE O.OrderDate >= '2016-01-01' AND O.OrderDate < '2017-01-01'\nGROUP BY OrderYear"
+     },
+     "result": "{\"sql\": \"SELECT \\n    strftime('%Y', O.OrderDate) as OrderYear,\\n    COUNT(DISTINCT O.OrderID) as OrderCount,\\n    SUM(OD.UnitPrice * OD.Quantity * (1 - OD.Discount)) as Revenue\\nFROM Orders O\\nJOIN \\\"Order Details\\\" OD ON O.OrderID = OD.OrderID\\nWHERE O.OrderDate >= '2015-01-01' AND O.OrderDate < '2016-01-01'\\nGROUP BY OrderYear\\n\\nUNION ALL\\n\\nSELECT \\n    strftime('%Y', O.OrderDate) as OrderYear,\\n    COUNT(DISTINCT O.OrderID) as OrderCount,\\n    SUM(OD.UnitPrice * OD.Quantity * (1 - OD.Discount)) as Revenue\\nFROM Orders O\\nJOIN \\\"Order Details\\\" OD ON O.OrderID = OD.OrderID\\nWHERE O.OrderDate >= '2016-01-01' AND O.OrderDate < '2017-01-01'\\nGROUP BY OrderYear\", \"columns\": [\"OrderYear\", \"OrderCount\", \"Revenue\"], \"rows\": [[\"2015\", 1449, 41423456.72], [\"2016\", 1506, 40568672.36]], \"row_count\": 2, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    strftime('%Y', O.OrderDate) as OrderYear,\n    AVG(OD.UnitPrice * OD.Quantity * (1 - OD.Discount)) as AvgOrderValue,\n    AVG(OD.Quantity) as AvgQuantity,\n    AVG(OD.Discount) as AvgDiscount,\n    AVG(OD.UnitPrice) as AvgUnitPrice,\n    COUNT(DISTINCT O.OrderID) as OrderCount\nFROM Orders O\nJOIN \"Order Details\" OD ON O.OrderID = OD.OrderID\nWHERE O.OrderDate >= '2015-01-01' AND O.OrderDate < '2016-01-01'\nGROUP BY OrderYear\n\nUNION ALL\n\nSELECT \n    strftime('%Y', O.OrderDate) as OrderYear,\n    AVG(OD.UnitPrice * OD.Quantity * (1 - OD.Discount)) as AvgOrderValue,\n    AVG(OD.Quantity) as AvgQuantity,\n    AVG(OD.Discount) as AvgDiscount,\n    AVG(OD.UnitPrice) as AvgUnitPrice,\n    COUNT(DISTINCT O.OrderID) as OrderCount\nFROM Orders O\nJOIN \"Order Details\" OD ON O.OrderID = OD.OrderID\nWHERE O.OrderDate >= '2016-01-01' AND O.OrderDate < '2017-01-01'\nGROUP BY OrderYear"
+     },
+     "result": "{\"sql\": \"SELECT \\n    strftime('%Y', O.OrderDate) as OrderYear,\\n    AVG(OD.UnitPrice * OD.Quantity * (1 - OD.Discount)) as AvgOrderValue,\\n    AVG(OD.Quantity) as AvgQuantity,\\n    AVG(OD.Discount) as AvgDiscount,\\n    AVG(OD.UnitPrice) as AvgUnitPrice,\\n    COUNT(DISTINCT O.OrderID) as OrderCount\\nFROM Orders O\\nJOIN \\\"Order Details\\\" OD ON O.OrderID = OD.OrderID\\nWHERE O.OrderDate >= '2015-01-01' AND O.OrderDate < '2016-01-01'\\nGROUP BY OrderYear\\n\\nUNION ALL\\n\\nSELECT \\n    strftime('%Y', O.OrderDate) as OrderYear,\\n    AVG(OD.UnitPrice * OD.Quantity * (1 - OD.Discount)) as AvgOrderValue,\\n    AVG(OD.Quantity) as AvgQuantity,\\n    AVG(OD.Discount) as AvgDiscount,\\n    AVG(OD.UnitPrice) as AvgUnitPrice,\\n    COUNT(DISTINCT O.OrderID) as OrderCount\\nFROM Orders O\\nJOIN \\\"Order Details\\\" OD ON O.OrderID = OD.OrderID\\nWHERE O.OrderDate >= '2016-01-01' AND O.OrderDate < '2017-01-01'\\nGROUP BY OrderYear\", \"columns\": [\"OrderYear\", \"AvgOrderValue\", \"AvgQuantity\", \"AvgDiscount\", \"AvgUnitPrice\", \"OrderCount\"], \"rows\": [[\"2015\", 732.9379960012031, 25.436523523895467, 0.0, 28.770157120866287, 1449], [\"2016\", 736.540892519971, 25.517919389978214, 0.0003903413217138707, 28.772897966594044, 1506]], \"row_count\": 2, \"truncated\": false}"
+    }
+   ],
+   "requests": 6,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 63.42,
+   "progress_error": null
+  }
+ ]
+}

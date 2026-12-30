@@ -1,0 +1,66 @@
+{
+ "id": "A3",
+ "question": "Which products are not doing well?",
+ "group": "edge",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:50:47+02:00",
+   "our_side": false,
+   "answer": "Based on total revenue across all orders (2012–2023), the 10 lowest-performing products are:\n\n| Product | List Price | Units in Stock | Discontinued | Total Revenue | Qty Sold | Orders |\n|---------|------------|----------------|--------------|---------------|----------|--------|\n| Geitost | $2.50 | 112 | No | $507,121 | 202,944 | 7,951 |\n| **Guaraná Fantástica** | $4.50 | 20 | **Yes** | $908,257 | 201,959 | 7,881 |\n| Konbu | $6.00 | 24 | No | $1,214,608 | 202,499 | 7,968 |\n| Filo Mix | $7.00 | 38 | No | $1,421,370 | 203,091 | 7,906 |\n| Tourtière | $7.45 | 21 | No | $1,509,129 | 202,688 | 7,912 |\n\n**Key observations:**\n- **Guaraná Fantástica** is the only discontinued product in the bottom 10.\n- All products have sold roughly the same quantity (~200K units) and appear in ~7,800–8,000 orders; revenue differences are driven almost entirely by unit price.\n- No product has zero sales—every product appears in the order history.\n\nIf you’d like a different definition of “not doing well” (e.g., recent quarter only, low sell-through rate, high stock-to-sales ratio), let me know and I can re-run the analysis.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH product_revenue AS (\n    SELECT \n        p.ProductID,\n        p.ProductName,\n        p.UnitPrice AS ListPrice,\n        p.UnitsInStock,\n        COALESCE(SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)), 0) AS TotalRevenue,\n        COALESCE(SUM(od.Quantity), 0) AS TotalQuantitySold,\n        COUNT(DISTINCT od.OrderID) AS NumberOfOrders\n    FROM Products p\n    LEFT JOIN \"Order Details\" od ON p.ProductID = od.ProductID\n    GROUP BY p.ProductID, p.ProductName, p.UnitPrice, p.UnitsInStock\n)\nSELECT \n    ProductName,\n    ListPrice,\n    UnitsInStock,\n    TotalRevenue,\n    TotalQuantitySold,\n    NumberOfOrders\nFROM product_revenue\nORDER BY TotalRevenue ASC, TotalQuantitySold ASC\nLIMIT 20;"
+     },
+     "result": "{\"sql\": \"WITH product_revenue AS (\\n    SELECT \\n        p.ProductID,\\n        p.ProductName,\\n        p.UnitPrice AS ListPrice,\\n        p.UnitsInStock,\\n        COALESCE(SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)), 0) AS TotalRevenue,\\n        COALESCE(SUM(od.Quantity), 0) AS TotalQuantitySold,\\n        COUNT(DISTINCT od.OrderID) AS NumberOfOrders\\n    FROM Products p\\n    LEFT JOIN \\\"Order Details\\\" od ON p.ProductID = od.ProductID\\n    GROUP BY p.ProductID, p.ProductName, p.UnitPrice, p.UnitsInStock\\n)\\nSELECT \\n    ProductName,\\n    ListPrice,\\n    UnitsInStock,\\n    TotalRevenue,\\n    TotalQuantitySold,\\n    NumberOfOrders\\nFROM product_revenue\\nORDER BY TotalRevenue ASC, TotalQuantitySold ASC\\nLIMIT 20\", \"columns\": [\"ProductName\", \"ListPrice\", \"UnitsInStock\", \"TotalRevenue\", \"TotalQuantitySold\", \"NumberOfOrders\"], \"rows\": [[\"Geitost\", 2.5, 112, 507120.625, 202944, 7951], [\"Guaraná Fantástica\", 4.5, 20, 908257.365, 201959, 7881], [\"Konbu\", 6, 24, 1214608.44, 202499, 7968], [\"Filo Mix\", 7, 38, 1421369.95, 203091, 7906], [\"Tourtière\", 7.45, 21, 1509129.0875000001, 202688, 7912], [\"Rhönbräu Klosterbier\", 7.75, 125, 1557138.99, 201021, 7930], [\"Tunnbröd\", 9, 61, 1818605.7, 202136, 7960], [\"Zaanse koeken\", 9.5, 36, 1879296.08, 197889, 7785], [\"Teatime Chocolate Biscuits\", 9.2, 25, 1889691.42, 205487, 8024], [\"Rogede sild\", 9.5, 5, 1903891.675, 200461, 7858], [\"Jack's New England Clam Chowder\", 9.65, 85, 1930883.145, 200173, 7917], [\"Longlife Tofu\", 10, 4, 2020592.5, 202113, 7883], [\"Aniseed Syrup\", 10, 13, 2021624.0, 202186, 7918], [\"Sir Rodney's Scones\", 10, 3, 2026714.0, 202777, 7853], [\"Spegesild\", 12, 95, 2414631.0, 201277, 7883], [\"Scottish Longbreads\", 12.5, 6, 2528089.0, 202349, 7818], [\"Gorgonzola Telino\", 12.5, 0, 2542658.375, 203616, 7964], [\"Chocolade\", 12.75, 15, 2571692.2125, 201732, 7892], [\"Escargots de Bourgogne\", 13.25, 62, 2617973.425, 197673, 7909], [\"Original Frankfurter grüne Soße\", 13, 32, 2622964.63, 201852, 7922]], \"row_count\": 20, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT COUNT(*) as total_rows FROM \"Order Details\";"
+     },
+     "result": "{\"sql\": \"SELECT COUNT(*) as total_rows FROM \\\"Order Details\\\"\", \"columns\": [\"total_rows\"], \"rows\": [[609283]], \"row_count\": 1, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT MIN(OrderDate) as min_date, MAX(OrderDate) as max_date FROM Orders;"
+     },
+     "result": "{\"sql\": \"SELECT MIN(OrderDate) as min_date, MAX(OrderDate) as max_date FROM Orders\", \"columns\": [\"min_date\", \"max_date\"], \"rows\": [[\"2012-07-10 15:40:46\", \"2023-10-28 00:09:48\"]], \"row_count\": 1, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    p.ProductID,\n    p.ProductName,\n    p.UnitPrice,\n    p.UnitsInStock,\n    p.Discontinued\nFROM Products p\nLEFT JOIN \"Order Details\" od ON p.ProductID = od.ProductID\nWHERE od.ProductID IS NULL;"
+     },
+     "result": "{\"sql\": \"SELECT \\n    p.ProductID,\\n    p.ProductName,\\n    p.UnitPrice,\\n    p.UnitsInStock,\\n    p.Discontinued\\nFROM Products p\\nLEFT JOIN \\\"Order Details\\\" od ON p.ProductID = od.ProductID\\nWHERE od.ProductID IS NULL\", \"columns\": [\"ProductID\", \"ProductName\", \"UnitPrice\", \"UnitsInStock\", \"Discontinued\"], \"rows\": [], \"row_count\": 0, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH product_revenue AS (\n    SELECT \n        p.ProductID,\n        p.ProductName,\n        p.UnitPrice AS ListPrice,\n        p.UnitsInStock,\n        p.Discontinued,\n        COALESCE(SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)), 0) AS TotalRevenue,\n        COALESCE(SUM(od.Quantity), 0) AS TotalQuantitySold,\n        COUNT(DISTINCT od.OrderID) AS NumberOfOrders\n    FROM Products p\n    LEFT JOIN \"Order Details\" od ON p.ProductID = od.ProductID\n    GROUP BY p.ProductID, p.ProductName, p.UnitPrice, p.UnitsInStock, p.Discontinued\n)\nSELECT \n    ProductName,\n    ListPrice,\n    UnitsInStock,\n    Discontinued,\n    TotalRevenue,\n    TotalQuantitySold,\n    NumberOfOrders\nFROM product_revenue\nORDER BY TotalRevenue ASC\nLIMIT 10;"
+     },
+     "result": "{\"sql\": \"WITH product_revenue AS (\\n    SELECT \\n        p.ProductID,\\n        p.ProductName,\\n        p.UnitPrice AS ListPrice,\\n        p.UnitsInStock,\\n        p.Discontinued,\\n        COALESCE(SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)), 0) AS TotalRevenue,\\n        COALESCE(SUM(od.Quantity), 0) AS TotalQuantitySold,\\n        COUNT(DISTINCT od.OrderID) AS NumberOfOrders\\n    FROM Products p\\n    LEFT JOIN \\\"Order Details\\\" od ON p.ProductID = od.ProductID\\n    GROUP BY p.ProductID, p.ProductName, p.UnitPrice, p.UnitsInStock, p.Discontinued\\n)\\nSELECT \\n    ProductName,\\n    ListPrice,\\n    UnitsInStock,\\n    Discontinued,\\n    TotalRevenue,\\n    TotalQuantitySold,\\n    NumberOfOrders\\nFROM product_revenue\\nORDER BY TotalRevenue ASC\\nLIMIT 10\", \"columns\": [\"ProductName\", \"ListPrice\", \"UnitsInStock\", \"Discontinued\", \"TotalRevenue\", \"TotalQuantitySold\", \"NumberOfOrders\"], \"rows\": [[\"Geitost\", 2.5, 112, \"0\", 507120.625, 202944, 7951], [\"Guaraná Fantástica\", 4.5, 20, \"1\", 908257.365, 201959, 7881], [\"Konbu\", 6, 24, \"0\", 1214608.44, 202499, 7968], [\"Filo Mix\", 7, 38, \"0\", 1421369.95, 203091, 7906], [\"Tourtière\", 7.45, 21, \"0\", 1509129.0875000001, 202688, 7912], [\"Rhönbräu Klosterbier\", 7.75, 125, \"0\", 1557138.99, 201021, 7930], [\"Tunnbröd\", 9, 61, \"0\", 1818605.7, 202136, 7960], [\"Zaanse koeken\", 9.5, 36, \"0\", 1879296.08, 197889, 7785], [\"Teatime Chocolate Biscuits\", 9.2, 25, \"0\", 1889691.42, 205487, 8024], [\"Rogede sild\", 9.5, 5, \"0\", 1903891.675, 200461, 7858]], \"row_count\": 10, \"truncated\": false}"
+    }
+   ],
+   "requests": 7,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 13.94,
+   "progress_error": null
+  }
+ ]
+}

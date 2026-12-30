@@ -1,0 +1,38 @@
+{
+ "id": "R4",
+ "question": "Who are the top 5 customers by revenue in the last year of data?",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:48:59+02:00",
+   "our_side": false,
+   "answer": "The top 5 customers by revenue in the last year (2022‑10‑29 to 2023‑10‑28) are:\n\n1. **Wolski Zajazd** (WOLZA) – $752,887.69  \n2. **Königlich Essen** (KOENE) – $701,272.37  \n3. **Let's Stop N Shop** (LETSS) – $678,924.53  \n4. **Gourmet Lanchonetes** (GOURL) – $669,580.76  \n5. **The Cracker Box** (THECR) – $645,140.44",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    c.CustomerID,\n    c.CompanyName AS \"Customer name\",\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS \"Revenue\"\nFROM Orders o\nJOIN \"Order Details\" od ON o.OrderID = od.OrderID\nJOIN Customers c ON o.CustomerID = c.CustomerID\nWHERE o.OrderDate >= '2022-10-29' AND o.OrderDate < '2023-10-29'\nGROUP BY c.CustomerID, c.CompanyName\nORDER BY \"Revenue\" DESC\nLIMIT 5;"
+     },
+     "result": "{\"sql\": \"SELECT \\n    c.CustomerID,\\n    c.CompanyName AS \\\"Customer name\\\",\\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS \\\"Revenue\\\"\\nFROM Orders o\\nJOIN \\\"Order Details\\\" od ON o.OrderID = od.OrderID\\nJOIN Customers c ON o.CustomerID = c.CustomerID\\nWHERE o.OrderDate >= '2022-10-29' AND o.OrderDate < '2023-10-29'\\nGROUP BY c.CustomerID, c.CompanyName\\nORDER BY \\\"Revenue\\\" DESC\\nLIMIT 5\", \"columns\": [\"CustomerID\", \"Customer name\", \"Revenue\"], \"rows\": [[\"WOLZA\", \"Wolski  Zajazd\", 752887.69], [\"KOENE\", \"Königlich Essen\", 701272.37], [\"LETSS\", \"Let's Stop N Shop\", 678924.53], [\"GOURL\", \"Gourmet Lanchonetes\", 669580.76], [\"THECR\", \"The Cracker Box\", 645140.44]], \"row_count\": 5, \"truncated\": false}"
+    }
+   ],
+   "requests": 5,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 20.42,
+   "progress_error": null
+  }
+ ]
+}

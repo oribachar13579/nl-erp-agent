@@ -105,6 +105,37 @@ ruff check .
 
 The tests use a fake client, so they need no API key and make no model calls.
 
+## Evaluation
+
+We compared two models on the same 35 questions, on 2026-12-30.
+
+| Model | Correct | Wilson 95% | Median time |
+|---|---|---|---|
+| Nemotron 3 Ultra (chosen) | 30/35 | 70.6% - 93.7% | 5.1 s |
+| Nemotron 3.5 Lightning | 24/35 | 52.0% - 81.4% | 30.0 s |
+
+The intervals overlap, so this set cannot show which model is more reliable. Ultra was chosen because it is faster and
+needs fewer requests. The full results are in `evaluation/results/summary.md`, and the rules are in
+`docs/evaluation-questions.md`.
+
+To compute the results again from the saved answers (no API key needed):
+
+```bash
+python evaluation/grade.py
+python evaluation/chart.py
+```
+
+To ask the models again, first move `evaluation/results/` to another place, because saved questions are skipped. Then:
+
+```bash
+python evaluation/run_evaluation.py nemotron-nvidia
+python evaluation/run_evaluation.py nemotron-ultra-nvidia
+python evaluation/grade.py review
+```
+
+The last command writes `evaluation/results/review.html`, a page for the answers that a person must check. Save the
+decisions file from that page in `evaluation/results/`, and run `grade.py` and `chart.py`.
+
 ## Project structure
 
 | Path | What is in it |
@@ -115,6 +146,7 @@ The tests use a fake client, so they need no API key and make no model calls.
 | `config.toml` | models, providers and limits |
 | `data/northwind.db` | the database |
 | `docs/` | specification, use case, data notes, model candidates and evaluation questions |
+| `evaluation/` | the evaluation: reference answers, scripts and results |
 | `scripts/` | helper scripts |
 | `tests/` | automated tests |
 | `CLAUDE.md` | the project rules for AI coding tools |

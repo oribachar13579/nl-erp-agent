@@ -1,0 +1,80 @@
+{
+ "id": "E2",
+ "question": "How many units of Coca-Cola did we sell in 2021?",
+ "group": "edge",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T17:53:25+02:00",
+   "our_side": false,
+   "answer": "I could not finish within 8 steps. Try asking a simpler or more specific question.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductID, ProductName FROM Products WHERE ProductName LIKE '%Coca-Cola%'"
+     },
+     "result": "{\"sql\": \"SELECT ProductID, ProductName FROM Products WHERE ProductName LIKE '%Coca-Cola%'\", \"columns\": [\"ProductID\", \"ProductName\"], \"rows\": [], \"row_count\": 0, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductID, ProductName FROM Products LIMIT 20"
+     },
+     "result": "{\"sql\": \"SELECT ProductID, ProductName FROM Products LIMIT 20\", \"columns\": [\"ProductID\", \"ProductName\"], \"rows\": [[1, \"Chai\"], [2, \"Chang\"], [3, \"Aniseed Syrup\"], [4, \"Chef Anton's Cajun Seasoning\"], [5, \"Chef Anton's Gumbo Mix\"], [6, \"Grandma's Boysenberry Spread\"], [7, \"Uncle Bob's Organic Dried Pears\"], [8, \"Northwoods Cranberry Sauce\"], [9, \"Mishi Kobe Niku\"], [10, \"Ikura\"], [11, \"Queso Cabrales\"], [12, \"Queso Manchego La Pastora\"], [13, \"Konbu\"], [14, \"Tofu\"], [15, \"Genen Shouyu\"], [16, \"Pavlova\"], [17, \"Alice Mutton\"], [18, \"Carnarvon Tigers\"], [19, \"Teatime Chocolate Biscuits\"], [20, \"Sir Rodney's Marmalade\"]], \"row_count\": 20, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductID, ProductName FROM Products WHERE ProductName LIKE '%Coke%'"
+     },
+     "result": "{\"sql\": \"SELECT ProductID, ProductName FROM Products WHERE ProductName LIKE '%Coke%'\", \"columns\": [\"ProductID\", \"ProductName\"], \"rows\": [], \"row_count\": 0, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductID, ProductName FROM Products WHERE ProductName LIKE '%Coca%' OR ProductName LIKE '%Cola%'"
+     },
+     "result": "{\"sql\": \"SELECT ProductID, ProductName FROM Products WHERE ProductName LIKE '%Coca%' OR ProductName LIKE '%Cola%'\", \"columns\": [\"ProductID\", \"ProductName\"], \"rows\": [[19, \"Teatime Chocolate Biscuits\"], [48, \"Chocolade\"]], \"row_count\": 2, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductName FROM Products ORDER BY ProductName LIMIT 30"
+     },
+     "result": "{\"sql\": \"SELECT ProductName FROM Products ORDER BY ProductName LIMIT 30\", \"columns\": [\"ProductName\"], \"rows\": [[\"Alice Mutton\"], [\"Aniseed Syrup\"], [\"Boston Crab Meat\"], [\"Camembert Pierrot\"], [\"Carnarvon Tigers\"], [\"Chai\"], [\"Chang\"], [\"Chartreuse verte\"], [\"Chef Anton's Cajun Seasoning\"], [\"Chef Anton's Gumbo Mix\"], [\"Chocolade\"], [\"Côte de Blaye\"], [\"Escargots de Bourgogne\"], [\"Filo Mix\"], [\"Flotemysost\"], [\"Geitost\"], [\"Genen Shouyu\"], [\"Gnocchi di nonna Alice\"], [\"Gorgonzola Telino\"], [\"Grandma's Boysenberry Spread\"], [\"Gravad lax\"], [\"Guaraná Fantástica\"], [\"Gudbrandsdalsost\"], [\"Gula Malacca\"], [\"Gumbär Gummibärchen\"], [\"Gustaf's Knäckebröd\"], [\"Ikura\"], [\"Inlagd Sill\"], [\"Ipoh Coffee\"], [\"Jack's New England Clam Chowder\"]], \"row_count\": 30, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductName FROM Products WHERE ProductName GLOB '*Coca*' OR ProductName GLOB '*Cola*'"
+     },
+     "result": "{\"sql\": \"SELECT ProductName FROM Products WHERE ProductName GLOB '*Coca*' OR ProductName GLOB '*Cola*'\", \"columns\": [\"ProductName\"], \"rows\": [], \"row_count\": 0, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductName FROM Products WHERE ProductName LIKE '%Coca%' COLLATE NOCASE OR ProductName LIKE '%Cola%' COLLATE NOCASE"
+     },
+     "result": "{\"sql\": \"SELECT ProductName FROM Products WHERE ProductName LIKE '%Coca%' COLLATE NOCASE OR ProductName LIKE '%Cola%' COLLATE NOCASE\", \"columns\": [\"ProductName\"], \"rows\": [[\"Teatime Chocolate Biscuits\"], [\"Chocolade\"]], \"row_count\": 2, \"truncated\": false}"
+    }
+   ],
+   "requests": 8,
+   "stopped_reason": "max_steps",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 22.38,
+   "progress_error": null
+  }
+ ]
+}

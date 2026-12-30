@@ -88,3 +88,24 @@ What we already knew when we set the weights: one full question per model (2026-
 6.1 s and 5 requests for Nemotron, 84.4 s and 3 requests for GLM. No evaluation results existed yet.
 
 Check again: right before the evaluation run, and whenever the model, temperature, tools or system prompt change.
+
+## Check on the day of the run (2026-12-30): GLM replaced
+
+Limits checked again: still about 40 requests/minute according to the NVIDIA developer forums, no published daily cap.
+
+Trial question, not from the evaluation set: "How many customers do we have?" (93), with our own agent and settings.
+Limit for one request: 60 seconds.
+
+| Model | Answered 93 | Time | What happened |
+|---|---|---|---|
+| `nvidia/nemotron-3.5-lightning-30b-a3b` | 1 of 1 | 10.1 s | works |
+| `z-ai/glm-5.3-flash` | 0 of 7 (17:36-18:37) | - | timeout after 60 s, every time |
+| `mistralai/mistral-large-4-1t-a52b` | 0 of 3 | - | HTTP 410, not available to us |
+| `moonshotai/kimi-k3.1-pro` | 0 of 3 | - | timeout after 60 s, every time |
+| `nvidia/nemotron-3-ultra-550b-a55b` | 3 of 3 | 2.5 s | works |
+
+- Other developers report the same GLM timeouts on the NVIDIA forum since September 2026, so we did not wait for it.
+- Rule, set before the trial: a candidate passes with at least 2 of 3 right answers, and the fastest one that passes is chosen.
+- Decision: compare `nemotron-nvidia` with `nemotron-ultra-nvidia` (Nemotron 3 Ultra). GLM is out because it does not respond, not because of its answers.
+- When this was decided, the run of the first model was finished, but its results had not been shown to the team (Claude had read the answers, to fix writing-style bugs in the checker).
+- The weights, the score steps and the comparison rules did not change.

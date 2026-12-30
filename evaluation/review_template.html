@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בדיקה ידנית</title>
+<style>
+  :root { --line: #cfd6dc; --soft: #f3f6f8; --main: #0b5563; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 "Segoe UI", Arial, sans-serif; color: #1c2529; background: #fff; }
+  header { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--line); padding: 10px 20px;
+           display: flex; flex-wrap: wrap; gap: 12px; align-items: center; z-index: 1; }
+  header strong { margin-inline-end: auto; }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px; }
+  h2 { font-size: 15px; margin: 22px 0 6px; color: var(--main); }
+  .en { direction: ltr; text-align: left; }
+  .question { font-size: 21px; font-weight: 600; margin: 4px 0; }
+  .rule, .check { background: var(--soft); padding: 10px 14px; border-radius: 6px; }
+  ul.check { padding-left: 34px; }
+  .answer { border: 2px solid var(--main); border-radius: 6px; padding: 12px 16px; white-space: pre-wrap; unicode-bidi: plaintext; }
+  .scroll { overflow: auto; max-height: 340px; border: 1px solid var(--line); border-radius: 6px; direction: ltr; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--soft); }
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .columns > div { min-width: 0; }
+  button, input, textarea { font: inherit; padding: 8px 16px; border: 1px solid #8a979e; border-radius: 6px; background: #fff; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #7cc4d1; }
+  button[aria-pressed="true"].yes { background: #17693a; color: #fff; }
+  button[aria-pressed="true"].no { background: #a32020; color: #fff; }
+  textarea { width: 100%; min-height: 64px; margin-top: 10px; }
+  .decide { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .warn { color: #a32020; }
+  @media (max-width: 760px) { .columns { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <strong id="progress"></strong>
+  <label>מי בודק: <input id="who" size="12"></label>
+  <button id="save">הורדת ההחלטות</button>
+</header>
+<main id="main"></main>
+<script>
+const ITEMS = __ITEMS__;
+const KEY = "nl-erp-review";
+let state = { who: "", at: 0, decisions: {} };
+try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { /* no storage: works until the tab closes */ }
+state.at = Math.min(state.at, Math.max(ITEMS.length - 1, 0));
+
+const byId = id => document.getElementById(id);
+const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const isDone = item => { const d = state.decisions[item.item]; return Boolean(d && d.verdict && d.note.trim()); };
+const doneCount = () => ITEMS.filter(isDone).length;
+
+function store() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* the download still works */ }
+  byId("progress").textContent = `הוחלטו ${doneCount()} מתוך ${ITEMS.length}`;
+}
+
+function table(columns, rows) {
+  const box = make("div", "scroll"), t = make("table"), head = make("tr");
+  columns.forEach(c => head.append(make("th", "", c)));
+  t.append(head);
+  rows.forEach(r => { const line = make("tr"); r.forEach(v => line.append(make("td", "", v === null ? "" : v))); t.append(line); });
+  box.append(t);
+  return box;
+}
+
+function draw() {
+  const main = byId("main"); main.replaceChildren(); store();
+  if (!ITEMS.length) { main.append(make("p", "", "אין תשובות שצריכות החלטה.")); return; }
+  const item = ITEMS[state.at], saved = state.decisions[item.item] || { verdict: "", note: "" };
+
+  main.append(make("p", "", `תשובה ${state.at + 1} מתוך ${ITEMS.length} · שאלה ${item.id}`), make("p", "question en", item.question));
+  main.append(make("h2", "", "מתי זה נכון"), make("div", "rule", item.rule));
+  main.append(make("h2", "", "מה לבדוק"));
+  const list = make("ul", "check en"); item.check.forEach(c => list.append(make("li", "", c))); main.append(list);
+  main.append(make("h2", "", "מה הסוכן ענה"), make("div", "answer", item.answer));
+
+  const columns = make("div", "columns"), left = make("div"), right = make("div");
+  left.append(make("h2", "", `הטבלה של הסוכן${item.rows ? ` (${item.rows.length} שורות)` : ""}`));
+  left.append(item.rows && item.rows.length ? table(item.columns, item.rows) : make("p", "", item.rows ? "הטבלה ריקה." : "אין טבלה."));
+  right.append(make("h2", "", "תשובת הייחוס"));
+  if (item.reference) {
+    const r = item.reference;
+    if (item.id === "E2") right.append(make("p", "", "אלה מוצרים אחרים שעלו בחיפוש. קוקה-קולה לא קיימת במסד."));
+    right.append(r.rows.length ? table(r.columns, r.rows) : make("p", "", "תוצאה ריקה: אין מוצרים כאלה."));
+    if (r.total > r.rows.length) right.append(make("p", "", `מוצגות ${r.rows.length} שורות ראשונות מתוך ${r.total}.`));
+    if (r.conclusion) right.append(make("div", "rule", r.conclusion));
+  } else right.append(make("p", "", "אין. מחליטים לפי \"מתי זה נכון\"."));
+  columns.append(right, left); main.append(columns);
+
+  const decide = make("div", "decide"), row = make("div", "row");
+  const yes = make("button", "yes", "נכון"), no = make("button", "no", "שגוי"), note = make("textarea");
+  note.placeholder = "נימוק קצר (חובה)"; note.setAttribute("aria-label", "נימוק קצר"); note.value = saved.note;
+  const keep = verdict => { state.decisions[item.item] = { id: item.id, verdict, note: note.value, by: state.who }; store(); press(); };
+  const press = () => { const v = (state.decisions[item.item] || {}).verdict; yes.setAttribute("aria-pressed", v === "correct"); no.setAttribute("aria-pressed", v === "wrong"); };
+  yes.onclick = () => keep("correct"); no.onclick = () => keep("wrong");
+  note.oninput = () => keep((state.decisions[item.item] || saved).verdict);
+  const go = step => { state.at = Math.min(Math.max(state.at + step, 0), ITEMS.length - 1); draw(); scrollTo(0, 0); };
+  const back = make("button", "", "הקודמת"), next = make("button", "", "הבאה"), open = make("button", "", "לתשובה הבאה שחסרה");
+  back.onclick = () => go(-1); next.onclick = () => go(1);
+  open.onclick = () => { const i = ITEMS.findIndex(x => !isDone(x)); if (i >= 0) { state.at = i; draw(); scrollTo(0, 0); } };
+  row.append(yes, no, make("span", "", "|"), back, next, open);
+  decide.append(row, note); main.append(decide); press();
+}
+
+byId("who").value = state.who;
+byId("who").oninput = e => { state.who = e.target.value; store(); };
+byId("save").onclick = () => {
+  const text = JSON.stringify({ decided: doneCount(), total: ITEMS.length, decisions: state.decisions }, null, 1);
+  const link = make("a"); link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  link.download = "manual_decisions.json"; link.click();
+};
+draw();
+</script>
+</body>
+</html>

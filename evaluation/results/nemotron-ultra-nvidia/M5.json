@@ -1,0 +1,38 @@
+{
+ "id": "M5",
+ "question": "Which customers' revenue fell every year from 2019 to 2022?",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:50:21+02:00",
+   "our_side": false,
+   "answer": "Four customers had revenue that declined in each consecutive year from 2019 through 2022:\n\n| CustomerID | CompanyName | 2019 Revenue | 2020 Revenue | 2021 Revenue | 2022 Revenue |\n|------------|-------------|--------------|--------------|--------------|--------------|\n| ALFKI | Alfreds Futterkiste | 489,448.53 | 460,110.01 | 448,265.76 | 199,854.26 |\n| AROUT | Around the Horn | 609,723.13 | 341,246.07 | 184,574.31 | 183,636.53 |\n| LAZYK | Lazy K Kountry Store | 598,190.38 | 495,602.02 | 448,701.93 | 223,846.70 |\n| TORTU | Tortuga Restaurante | 713,944.31 | 459,941.04 | 357,512.59 | 245,629.69 |\n\nAll four had orders in every year 2019–2022, and each year’s revenue was strictly lower than the previous year’s.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH yearly_revenue AS (\n    SELECT \n        c.CustomerID,\n        c.CompanyName,\n        strftime('%Y', o.OrderDate) AS year,\n        SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue\n    FROM Customers c\n    JOIN Orders o ON c.CustomerID = o.CustomerID\n    JOIN \"Order Details\" od ON o.OrderID = od.OrderID\n    WHERE strftime('%Y', o.OrderDate) IN ('2019', '2020', '2021', '2022')\n    GROUP BY c.CustomerID, c.CompanyName, strftime('%Y', o.OrderDate)\n),\npivoted AS (\n    SELECT \n        CustomerID,\n        CompanyName,\n        MAX(CASE WHEN year = '2019' THEN revenue END) AS rev_2019,\n        MAX(CASE WHEN year = '2020' THEN revenue END) AS rev_2020,\n        MAX(CASE WHEN year = '2021' THEN revenue END) AS rev_2021,\n        MAX(CASE WHEN year = '2022' THEN revenue END) AS rev_2022\n    FROM yearly_revenue\n    GROUP BY CustomerID, CompanyName\n)\nSELECT \n    CustomerID,\n    CompanyName,\n    rev_2019,\n    rev_2020,\n    rev_2021,\n    rev_2022\nFROM pivoted\nWHERE rev_2019 IS NOT NULL\n  AND rev_2020 IS NOT NULL\n  AND rev_2021 IS NOT NULL\n  AND rev_2022 IS NOT NULL\n  AND rev_2019 > rev_2020\n  AND rev_2020 > rev_2021\n  AND rev_2021 > rev_2022\nORDER BY CompanyName;"
+     },
+     "result": "{\"sql\": \"WITH yearly_revenue AS (\\n    SELECT \\n        c.CustomerID,\\n        c.CompanyName,\\n        strftime('%Y', o.OrderDate) AS year,\\n        SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue\\n    FROM Customers c\\n    JOIN Orders o ON c.CustomerID = o.CustomerID\\n    JOIN \\\"Order Details\\\" od ON o.OrderID = od.OrderID\\n    WHERE strftime('%Y', o.OrderDate) IN ('2019', '2020', '2021', '2022')\\n    GROUP BY c.CustomerID, c.CompanyName, strftime('%Y', o.OrderDate)\\n),\\npivoted AS (\\n    SELECT \\n        CustomerID,\\n        CompanyName,\\n        MAX(CASE WHEN year = '2019' THEN revenue END) AS rev_2019,\\n        MAX(CASE WHEN year = '2020' THEN revenue END) AS rev_2020,\\n        MAX(CASE WHEN year = '2021' THEN revenue END) AS rev_2021,\\n        MAX(CASE WHEN year = '2022' THEN revenue END) AS rev_2022\\n    FROM yearly_revenue\\n    GROUP BY CustomerID, CompanyName\\n)\\nSELECT \\n    CustomerID,\\n    CompanyName,\\n    rev_2019,\\n    rev_2020,\\n    rev_2021,\\n    rev_2022\\nFROM pivoted\\nWHERE rev_2019 IS NOT NULL\\n  AND rev_2020 IS NOT NULL\\n  AND rev_2021 IS NOT NULL\\n  AND rev_2022 IS NOT NULL\\n  AND rev_2019 > rev_2020\\n  AND rev_2020 > rev_2021\\n  AND rev_2021 > rev_2022\\nORDER BY CompanyName\", \"columns\": [\"CustomerID\", \"CompanyName\", \"rev_2019\", \"rev_2020\", \"rev_2021\", \"rev_2022\"], \"rows\": [[\"ALFKI\", \"Alfreds Futterkiste\", 489448.52999999997, 460110.01, 448265.76, 199854.26], [\"AROUT\", \"Around the Horn\", 609723.13, 341246.07, 184574.31, 183636.53], [\"LAZYK\", \"Lazy K Kountry Store\", 598190.38, 495602.02, 448701.93, 223846.7], [\"TORTU\", \"Tortuga Restaurante\", 713944.31, 459941.04, 357512.59, 245629.69]], \"row_count\": 4, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 8.83,
+   "progress_error": null
+  }
+ ]
+}

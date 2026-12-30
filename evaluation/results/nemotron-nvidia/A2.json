@@ -1,0 +1,38 @@
+{
+ "id": "A2",
+ "question": "Who are our best customers?",
+ "group": "edge",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:14:09+02:00",
+   "our_side": false,
+   "answer": "Based on all orders from **2012‑07‑10 to 2023‑10‑28**, the top 10 customers by total revenue are:\n\n| Rank | Customer ID | Company name | Revenue |\n|------|-------------|--------------|---------|\n| 1 | BSBEV | B's Beverages | $6,154,115.34 |\n| 2 | HUNGC | Hungry Coyote Import Store | $5,698,023.67 |\n| 3 | RANCH | Rancho grande | $5,559,110.08 |\n| 4 | GOURL | Gourmet Lanchonetes | $5,552,309.81 |\n| 5 | ANATR | Ana Trujillo Emparedados y helados | $5,534,356.65 |\n| 6 | RICAR | Ricardo Adocicados | $5,524,517.31 |\n| 7 | FOLIG | Folies gourmandes | $5,505,502.85 |\n| 8 | LETSS | Let's Stop N Shop | $5,462,198.02 |\n| 9 | LILAS | LILA‑Supermercado | $5,437,438.34 |\n| 10 | PRINI | Princesa Isabel Vinhos | $5,436,770.55 |\n\nRevenue is calculated as **UnitPrice × Quantity × (1 − Discount)** from the \"Order Details\" table.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT c.CustomerID, c.CompanyName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS Revenue\nFROM Orders o\nJOIN Customers c ON o.CustomerID = c.CustomerID\nJOIN [Order Details] od ON o.OrderID = od.OrderID\nGROUP BY c.CustomerID, c.CompanyName\nORDER BY Revenue DESC\nLIMIT 10"
+     },
+     "result": "{\"sql\": \"SELECT c.CustomerID, c.CompanyName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS Revenue\\nFROM Orders o\\nJOIN Customers c ON o.CustomerID = c.CustomerID\\nJOIN [Order Details] od ON o.OrderID = od.OrderID\\nGROUP BY c.CustomerID, c.CompanyName\\nORDER BY Revenue DESC\\nLIMIT 10\", \"columns\": [\"CustomerID\", \"CompanyName\", \"Revenue\"], \"rows\": [[\"BSBEV\", \"B's Beverages\", 6154115.34], [\"HUNGC\", \"Hungry Coyote Import Store\", 5698023.67], [\"RANCH\", \"Rancho grande\", 5559110.08], [\"GOURL\", \"Gourmet Lanchonetes\", 5552309.805], [\"ANATR\", \"Ana Trujillo Emparedados y helados\", 5534356.65], [\"RICAR\", \"Ricardo Adocicados\", 5524517.31], [\"FOLIG\", \"Folies gourmandes\", 5505502.85], [\"LETSS\", \"Let's Stop N Shop\", 5462198.0225], [\"LILAS\", \"LILA-Supermercado\", 5437438.34], [\"PRINI\", \"Princesa Isabel Vinhos\", 5436770.55]], \"row_count\": 10, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 26.22,
+   "progress_error": null
+  }
+ ]
+}
