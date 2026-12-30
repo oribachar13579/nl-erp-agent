@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Northwind Data Assistant</title>
+  <meta name="description" content="Ask business questions about sales in plain language and get an answer from the database, without knowing SQL.">
+  <meta name="author" content="Ori Bachar, Noa Hartman">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Northwind Data Assistant">
+  <meta property="og:description" content="Ask business questions about sales in plain language and get an answer from the database, without knowing SQL.">
+
+  <!-- No favicon yet. The empty icon stops the browser from requesting a missing file. -->
+  <link rel="icon" href="data:,">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="static/css/bulma.min.css">
+  <link rel="stylesheet" href="static/css/index.css">
+</head>
+<body>
+<main>
+
+  <!-- Title, authors and buttons -->
+  <section class="hero">
+    <div class="hero-body">
+      <div class="container is-max-desktop has-text-centered">
+        <h1 class="title is-1 publication-title">Northwind Data Assistant</h1>
+        <p class="is-size-5 publication-authors">Ori Bachar and Noa Hartman</p>
+        <div class="publication-links">
+          <a class="button is-normal is-dark" href="https://nl-erp-agent.streamlit.app" target="_blank" rel="noopener">
+            <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></span>
+            <span>Live demo</span>
+          </a>
+          <a class="button is-normal is-dark" href="https://github.com/oribachar13579/nl-erp-agent" target="_blank" rel="noopener">
+            <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span>Code</span>
+          </a>
+          <!-- REPORT: when the PDF is ready, change this span to a link:
+               <a class="button is-normal is-dark" href="static/pdfs/report.pdf" target="_blank" rel="noopener">
+               and delete the "Coming soon" label. -->
+          <span class="button is-normal is-pending">
+            <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2.5h8l5 5v14H6zM14 2.5v5h5M9 12.5h7M9 16.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span>Report (PDF)</span>
+            <span class="soon-label">Coming soon</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Problem and solution -->
+  <section class="section hero is-light">
+    <div class="container is-max-desktop">
+      <div class="columns is-variable is-6">
+        <div class="column">
+          <h2 class="title is-3">The problem</h2>
+          <p class="body-text">
+            A sales or operations manager at Northwind Traders, a food distribution company, needs numbers
+            from the company database but does not write SQL. Today they wait for an analyst.
+          </p>
+        </div>
+        <div class="column">
+          <h2 class="title is-3">The solution</h2>
+          <p class="body-text">
+            The manager asks a question in plain language. An LLM agent checks the database structure, writes a
+            <code>SELECT</code> query, runs it and returns a short answer, the result table, the SQL that ran
+            and the steps it took. When the database does not hold the answer, the agent says what is missing.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Video -->
+  <section class="section">
+    <div class="container is-max-desktop">
+      <h2 class="title is-3 has-text-centered">Video</h2>
+      <!-- VIDEO: replace this placeholder with the video. -->
+      <div class="placeholder placeholder-video"><p>Coming soon</p></div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="section hero is-light">
+    <div class="container is-max-desktop">
+      <h2 class="title is-3 has-text-centered">How it works</h2>
+      <p class="body-text">
+        The model does not know the database structure in advance, so one prompt is not enough. It decides which
+        tool to call, our code runs the tool and sends the result back, and this repeats until there is a final
+        answer. The agent has three tools:
+      </p>
+      <div class="columns tools">
+        <div class="column">
+          <div class="tool">
+            <h3><code>list_tables</code></h3>
+            <p>Returns every table with its columns, types and keys.</p>
+          </div>
+        </div>
+        <div class="column">
+          <div class="tool">
+            <h3><code>describe_table</code></h3>
+            <p>Returns the columns, the row count and 3 sample rows of one table.</p>
+          </div>
+        </div>
+        <div class="column">
+          <div class="tool">
+            <h3><code>run_select_query</code></h3>
+            <p>Returns the result of a <code>SELECT</code> query, up to 50 rows.</p>
+          </div>
+        </div>
+      </div>
+      <p class="body-text">
+        The database is read-only in two layers: the code rejects anything that is not a <code>SELECT</code>,
+        and the file itself is opened in read-only mode.
+      </p>
+    </div>
+  </section>
+
+  <!-- Model comparison -->
+  <section class="section">
+    <div class="container is-max-desktop">
+      <h2 class="title is-3 has-text-centered">Comparing two models</h2>
+      <img class="chart" src="static/images/comparison.png" width="1600" height="863" alt="Correct answers with 95% Wilson intervals: Nemotron 3 Ultra 30 of 35, Nemotron 3.5 Lightning 24 of 35.">
+      <p class="body-text">
+        We asked both models the same 35 questions. Nemotron 3 Ultra answered 30 correctly (86%, 95% interval 71-94%) and Nemotron 3.5 Lightning answered 24 (69%, 52-81%). The intervals overlap, so we cannot say which model is more reliable. We chose Ultra because it was faster: a median of 5 seconds per question, compared with 30.
+      </p>
+    </div>
+  </section>
+
+  <!-- Note about the demo -->
+  <section class="section demo-note-section">
+    <div class="container is-max-desktop">
+      <p class="demo-note">
+        <strong>Opening the demo:</strong> if the app was asleep, the first load can take tens of seconds.
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="container is-max-desktop">
+    <div class="content">
+      <p>
+        This page was built using the <a href="https://github.com/eliahuhorwitz/Academic-project-page-template" target="_blank" rel="noopener">Academic Project Page Template</a>, which was adopted from the <a href="https://nerfies.github.io" target="_blank" rel="noopener">Nerfies</a> project page. We replaced the sample content and changed the layout.
+        You are free to borrow the source code of this website, we just ask that you link back to this page in the footer.
+      </p>
+      <p>
+        This website is licensed under a <a rel="license noopener" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank">Creative Commons Attribution-ShareAlike 4.0 International License</a> (CC BY-SA 4.0).
+      </p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
