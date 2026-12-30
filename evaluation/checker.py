@@ -173,9 +173,13 @@ def last_table(steps: list) -> list | None:
 
 # ---------- comparing values ----------
 
+# Models often write a typographic hyphen (U+2011 and others) where the database has "-".
+SAME_CHARACTER = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2212", "-") | {"\u2019": "'"})
+
+
 def plain(value: object) -> str:
     """Text for comparing: no accents, no case, no extra spaces, no markdown marks."""
-    text = unicodedata.normalize("NFKD", str(value).replace("’", "'"))
+    text = unicodedata.normalize("NFKD", str(value).translate(SAME_CHARACTER))
     text = "".join(c for c in text if not unicodedata.combining(c))
     return " ".join(re.sub(r"[*`_]", "", text).casefold().split())
 
@@ -199,12 +203,17 @@ def close(actual: float | None, expected: float, kind: str, any_sign: bool = Fal
     return abs(actual - expected) <= TOLERANCE[kind] + FLOAT_NOISE
 
 
+def name_forms(name: str) -> tuple:
+    """The name as it is, and with the last name first: "Davolio, Nancy" and "Davolio Nancy"."""
+    first, _, last = name.partition(" ")
+    return (name, f"{last}, {first}", f"{last} {first}") if last else (name,)
+
+
 def row_has(row: list, name: str) -> bool:
-    """True if a cell is this name (also "Last, First"), or two cells are its two parts."""
+    """True if a cell is this name (also last name first), or two cells are its two parts."""
     cells = [plain(cell) for cell in row if cell is not None]
     wanted = plain(name)
-    first, _, last = wanted.partition(" ")
-    if wanted in cells or f"{last}, {first}" in cells:
+    if any(form in cells for form in name_forms(wanted)):
         return True
     return any(wanted == f"{a} {b}" for a in cells for b in cells)
 
@@ -215,6 +224,7 @@ DATE = re.compile(
     r"\b\d{4}-\d{2}(?:-\d{2})?\b"
     r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:st|nd|rd|th)?\b"
     r"|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.IGNORECASE)
+THIN_SPACE = re.compile(r"(?<=\d)[\u00a0\u2009\u202f](?=\d{3}(?!\d))")  # 2 053 written for 2,053
 LIST_MARK = re.compile(r"^\s*\d{1,2}[.)]\s", re.MULTILINE)
 NUMBER = re.compile(
     r"(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
@@ -224,6 +234,7 @@ SCALE = {"billion": 1e9, "bn": 1e9, "million": 1e6, "m": 1e6, "thousand": 1e3, "
 
 def text_numbers(text: str) -> list:
     """All numbers in the text, without dates, list numbering and signs."""
+    text = THIN_SPACE.sub(",", text.translate(SAME_CHARACTER))
     text = DATE.sub(" ", LIST_MARK.sub(" ", text))
     return [float(digits.replace(",", "")) * SCALE.get(scale.lower(), 1)
             for digits, scale in NUMBER.findall(text)]
@@ -231,7 +242,8 @@ def text_numbers(text: str) -> list:
 
 def text_has(text: str, name: str) -> bool:
     """True if the name is in the text as whole words."""
-    return re.search(rf"(?<!\w){re.escape(plain(name))}(?!\w)", plain(text)) is not None
+    return any(re.search(rf"(?<!\w){re.escape(form)}(?!\w)", plain(text))
+               for form in name_forms(plain(name)))
 
 
 def unknown_numbers(answer: str, question_id: str, reference: list, rule: Rule) -> list:

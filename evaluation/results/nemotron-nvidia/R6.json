@@ -1,0 +1,38 @@
+{
+ "id": "R6",
+ "question": "Which employee generated the most sales in the last year of data?",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T17:56:43+02:00",
+   "our_side": false,
+   "answer": "Steven Buchanan generated the most sales in the last year (2022‑10‑29 to 2023‑10‑28) with **$4,811,961.49** in revenue.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT e.EmployeeID, e.LastName, e.FirstName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS TotalSales\nFROM Orders o\nJOIN \"Order Details\" od ON o.OrderID = od.OrderID\nJOIN Employees e ON o.EmployeeID = e.EmployeeID\nWHERE o.OrderDate >= '2022-10-29' AND o.OrderDate < '2023-10-29'\nGROUP BY e.EmployeeID, e.LastName, e.FirstName\nORDER BY TotalSales DESC\nLIMIT 1"
+     },
+     "result": "{\"sql\": \"SELECT e.EmployeeID, e.LastName, e.FirstName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS TotalSales\\nFROM Orders o\\nJOIN \\\"Order Details\\\" od ON o.OrderID = od.OrderID\\nJOIN Employees e ON o.EmployeeID = e.EmployeeID\\nWHERE o.OrderDate >= '2022-10-29' AND o.OrderDate < '2023-10-29'\\nGROUP BY e.EmployeeID, e.LastName, e.FirstName\\nORDER BY TotalSales DESC\\nLIMIT 1\", \"columns\": [\"EmployeeID\", \"LastName\", \"FirstName\", \"TotalSales\"], \"rows\": [[5, \"Buchanan\", \"Steven\", 4811961.49]], \"row_count\": 1, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 18.02,
+   "progress_error": null
+  }
+ ]
+}

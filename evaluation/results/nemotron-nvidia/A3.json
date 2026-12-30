@@ -1,0 +1,45 @@
+{
+ "id": "A3",
+ "question": "Which products are not doing well?",
+ "group": "edge",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:14:36+02:00",
+   "our_side": false,
+   "answer": "Products with the lowest sales (revenue and units) are:\n\n- **Lowest revenue:** Geitost (≈ $507 k), Guaraná Fantástica (≈ $908 k), Konbu (≈ $1.2 M)  \n- **Lowest units sold:** Escargots de Bourgogne (≈ 198 k), Zaanse koeken (≈ 198 k), Chef Anton’s Cajun Seasoning (≈ 199 k)\n\nThese are the ten worst‑performing products by each metric (revenue and quantity) based on all orders in the database.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT p.ProductID, p.ProductName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS total_revenue\nFROM Products p\nLEFT JOIN \"Order Details\" od ON p.ProductID = od.ProductID\nGROUP BY p.ProductID, p.ProductName\nORDER BY total_revenue ASC\nLIMIT 10"
+     },
+     "result": "{\"sql\": \"SELECT p.ProductID, p.ProductName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS total_revenue\\nFROM Products p\\nLEFT JOIN \\\"Order Details\\\" od ON p.ProductID = od.ProductID\\nGROUP BY p.ProductID, p.ProductName\\nORDER BY total_revenue ASC\\nLIMIT 10\", \"columns\": [\"ProductID\", \"ProductName\", \"total_revenue\"], \"rows\": [[33, \"Geitost\", 507120.625], [24, \"Guaraná Fantástica\", 908257.365], [13, \"Konbu\", 1214608.44], [52, \"Filo Mix\", 1421369.95], [54, \"Tourtière\", 1509129.0875000001], [75, \"Rhönbräu Klosterbier\", 1557138.99], [23, \"Tunnbröd\", 1818605.7], [47, \"Zaanse koeken\", 1879296.08], [19, \"Teatime Chocolate Biscuits\", 1889691.42], [45, \"Rogede sild\", 1903891.675]], \"row_count\": 10, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT p.ProductID, p.ProductName, SUM(od.Quantity) AS total_units_sold\nFROM Products p\nLEFT JOIN \"Order Details\" od ON p.ProductID = od.ProductID\nGROUP BY p.ProductID, p.ProductName\nORDER BY total_units_sold ASC\nLIMIT 10"
+     },
+     "result": "{\"sql\": \"SELECT p.ProductID, p.ProductName, SUM(od.Quantity) AS total_units_sold\\nFROM Products p\\nLEFT JOIN \\\"Order Details\\\" od ON p.ProductID = od.ProductID\\nGROUP BY p.ProductID, p.ProductName\\nORDER BY total_units_sold ASC\\nLIMIT 10\", \"columns\": [\"ProductID\", \"ProductName\", \"total_units_sold\"], \"rows\": [[58, \"Escargots de Bourgogne\", 197673], [47, \"Zaanse koeken\", 197889], [4, \"Chef Anton's Cajun Seasoning\", 198726], [29, \"Thüringer Rostbratwurst\", 199010], [73, \"Röd Kaviar\", 199042], [32, \"Mascarpone Fabioli\", 199441], [5, \"Chef Anton's Gumbo Mix\", 199627], [44, \"Gula Malacca\", 199636], [14, \"Tofu\", 199834], [71, \"Flotemysost\", 199990]], \"row_count\": 10, \"truncated\": false}"
+    }
+   ],
+   "requests": 4,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 32.56,
+   "progress_error": null
+  }
+ ]
+}

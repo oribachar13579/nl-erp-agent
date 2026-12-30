@@ -1,0 +1,52 @@
+{
+ "id": "M3",
+ "question": "What is the smallest number of products that together made up half of our 2016 revenue, and which are they?",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:06:38+02:00",
+   "our_side": false,
+   "answer": "**16 products** account for at least half of 2016 revenue.  \nHalf of the 2016 total (US $40,568,672.36) is US $20,284,336.18. The cumulative revenue of the 16 highest‑reaching products reaches US $20,469,899.62, surpassing that half‑point.\n\nThe 16 products (ordered by 2016 revenue) are:\n\n1. **Côte de Blaye** – $4,840,336.90  \n2. **Thüringer Rostbratwurst** – $2,238,045.07  \n3. **Mishi Kobe Niku** – $1,786,061.00  \n4. **Sir Rodney's Marmalade** – $1,549,270.80  \n5. **Carnarvon Tigers** – $1,132,850.00  \n6. **Raclette Courdavault** – $1,019,605.40  \n7. **Manjimup Dried Apples** – $950,671.60  \n8. **Tarte au sucre** – $949,163.15  \n9. **Rössle Sauerkraut** – $819,310.28  \n10. **Ipoh Coffee** – $806,343.20  \n11. **Northwoods Cranberry Sauce** – $777,760.00  \n12. **Vegie‑spread** – $770,588.84  \n13. **Schoggi Schokolade** – $768,293.18  \n14. **Alice Mutton** – $705,803.28  \n15. **Queso Manchego La Pastora** – $687,994.56  \n16. **Gnocchi di nonna Alice** – $667,801.36  \n\n*Date range used:* orders with `OrderDate >= '2016-01-01' AND OrderDate < '2017-01-01'` (the full calendar year 2016).",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "describe_table",
+     "arguments": {
+      "table": "[Order Details]"
+     },
+     "result": "{\"table\": \"Order Details\", \"row_count\": 609283, \"columns\": [{\"name\": \"OrderID\", \"type\": \"INTEGER\", \"primary_key\": true}, {\"name\": \"ProductID\", \"type\": \"INTEGER\", \"primary_key\": true}, {\"name\": \"UnitPrice\", \"type\": \"NUMERIC\", \"primary_key\": false}, {\"name\": \"Quantity\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"Discount\", \"type\": \"REAL\", \"primary_key\": false}], \"sample_rows\": [{\"OrderID\": 10248, \"ProductID\": 11, \"UnitPrice\": 14, \"Quantity\": 12, \"Discount\": 0.0}, {\"OrderID\": 10248, \"ProductID\": 42, \"UnitPrice\": 9.8, \"Quantity\": 10, \"Discount\": 0.0}, {\"OrderID\": 10248, \"ProductID\": 72, \"UnitPrice\": 34.8, \"Quantity\": 5, \"Discount\": 0.0}]}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    od.ProductID, \n    p.ProductName, \n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue\nFROM \"Order Details\" od\nJOIN Orders o ON od.OrderID = o.OrderID\nJOIN Products p ON od.ProductID = p.ProductID\nWHERE o.OrderDate >= '2016-01-01' AND o.OrderDate < '2017-01-01'\nGROUP BY od.ProductID, p.ProductName\nORDER BY revenue DESC"
+     },
+     "result": "{\"sql\": \"SELECT \\n    od.ProductID, \\n    p.ProductName, \\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue\\nFROM \\\"Order Details\\\" od\\nJOIN Orders o ON od.OrderID = o.OrderID\\nJOIN Products p ON od.ProductID = p.ProductID\\nWHERE o.OrderDate >= '2016-01-01' AND o.OrderDate < '2017-01-01'\\nGROUP BY od.ProductID, p.ProductName\\nORDER BY revenue DESC\", \"columns\": [\"ProductID\", \"ProductName\", \"revenue\"], \"rows\": [[38, \"Côte de Blaye\", 4840336.9], [29, \"Thüringer Rostbratwurst\", 2238045.0700000003], [9, \"Mishi Kobe Niku\", 1786061.0], [20, \"Sir Rodney's Marmalade\", 1549270.8], [18, \"Carnarvon Tigers\", 1132850.0], [59, \"Raclette Courdavault\", 1019605.4], [51, \"Manjimup Dried Apples\", 950671.6], [62, \"Tarte au sucre\", 949163.1499999999], [28, \"Rössle Sauerkraut\", 819310.28], [43, \"Ipoh Coffee\", 806343.2], [8, \"Northwoods Cranberry Sauce\", 777760.0], [63, \"Vegie-spread\", 770588.84], [27, \"Schoggi Schokolade\", 768293.1749999999], [17, \"Alice Mutton\", 705803.28], [12, \"Queso Manchego La Pastora\", 687994.56], [56, \"Gnocchi di nonna Alice\", 667801.36], [69, \"Gudbrandsdalsost\", 659007.36], [72, \"Mozzarella di Giovanni\", 625864.33], [60, \"Camembert Pierrot\", 622316.96], [64, \"Wimmers gute Semmelknödel\", 599909.8], [26, \"Gumbär Gummibärchen\", 584364.42], [32, \"Mascarpone Fabioli\", 581871.36], [53, \"Perth Pasties\", 574938.1599999999], [10, \"Ikura\", 560828.44], [7, \"Uncle Bob's Organic Dried Pears\", 553302.0], [61, \"Sirop d'érable\", 504336.0], [30, \"Nord-Ost Matjeshering\", 479927.61], [37, \"Gravad lax\", 462051.2], [55, \"Pâté chinois\", 452805.12], [6, \"Grandma's Boysenberry Spread\", 445220.0], [14, \"Tofu\", 422838.45], [4, \"Chef Anton's Cajun Seasoning\", 411733.52], [65, \"Louisiana Fiery Hot Pepper Sauce\", 399013.7], [11, \"Queso Cabrales\", 392773.08], [5, \"Chef Anton's Gumbo Mix\", 388835.9], [22, \"Gustaf's Knäckebröd\", 382169.76], [49, \"Maxilaku\", 377940.0], [57, \"Ravioli Angelo\", 364256.1], [71, \"Flotemysost\", 362997.4], [2, \"Chang\", 355049.96], [36, \"Inlagd Sill\", 354829.56], [44, \"Gula Malacca\", 339460.725], [40, \"Boston Crab Meat\", 335726.3], [76, \"Lakkalikööri\", 329196.24], [35, \"Steeleye Stout\", 328564.8], [1, \"Chai\", 326091.6], [39, \"Chartreuse verte\", 322644.24], [16, \"Pavlova\", 322620.245], [66, \"Louisiana Hot Spiced Okra\", 310675.0], [50, \"Valkoinen suklaa\", 302084.25]], \"row_count\": 50, \"truncated\": true}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS total_revenue\nFROM \"Order Details\" od\nJOIN Orders o ON od.OrderID = o.OrderID\nWHERE o.OrderDate >= '2016-01-01' AND o.OrderDate < '2017-01-01'"
+     },
+     "result": "{\"sql\": \"SELECT SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS total_revenue\\nFROM \\\"Order Details\\\" od\\nJOIN Orders o ON od.OrderID = o.OrderID\\nWHERE o.OrderDate >= '2016-01-01' AND o.OrderDate < '2017-01-01'\", \"columns\": [\"total_revenue\"], \"rows\": [[40568672.36]], \"row_count\": 1, \"truncated\": false}"
+    }
+   ],
+   "requests": 5,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 113.56,
+   "progress_error": null
+  }
+ ]
+}

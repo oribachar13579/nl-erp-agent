@@ -132,6 +132,7 @@ def test_spaces_around_a_value_are_ignored():
 @pytest.mark.parametrize("row", [
     ["Steven Buchanan", 4811961.49], ["Steven", "Buchanan", 4811961.49],
     ["Buchanan", "Steven", 4811961.49], ["Buchanan, Steven", 4811961.49],
+    ["Buchanan Steven", 4811961.49],
 ])
 def test_employee_name_in_any_layout(row):
     assert verdict("R6", "See the table.", [row]) == CORRECT
@@ -183,6 +184,27 @@ def test_number_that_is_not_expected_goes_to_a_person():
 def test_dates_years_and_list_numbers_are_not_results():
     answer = "From October 29, 2022 (2022-10-29):\n1. Beverages: 2,080,079.5\n2. That is all."
     assert verdict("R5", answer, [R5_ROW]) == CORRECT
+
+
+def test_a_typographic_hyphen_is_a_hyphen():
+    """Found on 2026-12-30 in a real answer: U+2011 in a product name and in dates."""
+    rows = checker.load_reference("M3")
+    names = "\n".join(f"{n}. {row['product_name']}" for n, row in enumerate(rows, start=1))
+    assert "Vegie-spread" in names
+    assert verdict("M3", f"16 products:\n{names}".replace("-", "\u2011"), [["x", 1]]) == MANUAL
+    answer = "From 2023\u201107\u201101 to 2023\u201109\u201130: Beverages, 2,080,079.5"
+    assert verdict("R5", answer, [R5_ROW]) == CORRECT
+
+
+def test_a_thin_space_can_separate_thousands():
+    """Found on 2026-12-30 in a real answer: 2 053 with U+202F."""
+    answer = "Beverages sold the most: 2\u202f080\u202f079.5"
+    assert verdict("R5", answer, [R5_ROW]) == CORRECT
+    assert verdict("R5", answer) == CORRECT
+
+
+def test_last_name_first_in_the_text():
+    assert verdict("R6", "Buchanan Steven, with $4,811,961.49.") == CORRECT
 
 
 # ---------- rules of single questions ----------

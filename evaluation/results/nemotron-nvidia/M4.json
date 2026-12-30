@@ -1,0 +1,73 @@
+{
+ "id": "M4",
+ "question": "Which employees handled more orders than the average employee in 2021, but earned less revenue per order than average?",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:09:10+02:00",
+   "our_side": false,
+   "answer": "In 2021, the average employee handled 157.8 orders (total 1,420 orders ÷ 9 employees). Three employees exceeded this order count but earned below-average revenue per order:\n\n- **Anne Dodsworth** (EmployeeID 9): 166 orders, **$27,867** revenue per order (vs. overall average of $29,124)\n- **Steven Buchanan** (EmployeeID 5): 158 orders, **$27,646** revenue per order\n- **Robert King** (EmployeeID 7): 158 orders, **$28,661** revenue per order\n\nThese three had more orders than the 157.8‑order average but generated less revenue per order than the $29,124 average.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "describe_table",
+     "arguments": {
+      "table": "Orders"
+     },
+     "result": "{\"table\": \"Orders\", \"row_count\": 16282, \"columns\": [{\"name\": \"OrderID\", \"type\": \"INTEGER\", \"primary_key\": true}, {\"name\": \"CustomerID\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"EmployeeID\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"OrderDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"RequiredDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"ShippedDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"ShipVia\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"Freight\", \"type\": \"NUMERIC\", \"primary_key\": false}, {\"name\": \"ShipName\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipAddress\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipCity\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipRegion\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipPostalCode\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipCountry\", \"type\": \"TEXT\", \"primary_key\": false}], \"sample_rows\": [{\"OrderID\": 10248, \"CustomerID\": \"VINET\", \"EmployeeID\": 5, \"OrderDate\": \"2016-07-04\", \"RequiredDate\": \"2016-08-01\", \"ShippedDate\": \"2016-07-16\", \"ShipVia\": 3, \"Freight\": 16.75, \"ShipName\": \"Vins et alcools Chevalier\", \"ShipAddress\": \"59 rue de l-Abbaye\", \"ShipCity\": \"Reims\", \"ShipRegion\": \"Western Europe\", \"ShipPostalCode\": \"51100\", \"ShipCountry\": \"France\"}, {\"OrderID\": 10249, \"CustomerID\": \"TOMSP\", \"EmployeeID\": 6, \"OrderDate\": \"2016-07-05\", \"RequiredDate\": \"2016-08-16\", \"ShippedDate\": \"2016-07-10\", \"ShipVia\": 1, \"Freight\": 22.25, \"ShipName\": \"Toms Spezialitäten\", \"ShipAddress\": \"Luisenstr. 48\", \"ShipCity\": \"Münster\", \"ShipRegion\": \"Western Europe\", \"ShipPostalCode\": \"44087\", \"ShipCountry\": \"Germany\"}, {\"OrderID\": 10250, \"CustomerID\": \"HANAR\", \"EmployeeID\": 4, \"OrderDate\": \"2016-07-08\", \"RequiredDate\": \"2016-08-05\", \"ShippedDate\": \"2016-07-12\", \"ShipVia\": 2, \"Freight\": 25, \"ShipName\": \"Hanari Carnes\", \"ShipAddress\": \"Rua do Paço, 67\", \"ShipCity\": \"Rio de Janeiro\", \"ShipRegion\": \"South America\", \"ShipPostalCode\": \"05454-876\", \"ShipCountry\": \"Brazil\"}]}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT o.EmployeeID, e.LastName, e.FirstName, COUNT(o.OrderID) as OrderCount\nFROM Orders o\nJOIN Employees e ON o.EmployeeID = e.EmployeeID\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\nGROUP BY o.EmployeeID, e.LastName, e.FirstName\nORDER BY OrderCount DESC"
+     },
+     "result": "{\"sql\": \"SELECT o.EmployeeID, e.LastName, e.FirstName, COUNT(o.OrderID) as OrderCount\\nFROM Orders o\\nJOIN Employees e ON o.EmployeeID = e.EmployeeID\\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\\nGROUP BY o.EmployeeID, e.LastName, e.FirstName\\nORDER BY OrderCount DESC\", \"columns\": [\"EmployeeID\", \"LastName\", \"FirstName\", \"OrderCount\"], \"rows\": [[4, \"Peacock\", \"Margaret\", 176], [9, \"Dodsworth\", \"Anne\", 166], [2, \"Fuller\", \"Andrew\", 163], [3, \"Leverling\", \"Janet\", 162], [5, \"Buchanan\", \"Steven\", 158], [7, \"King\", \"Robert\", 158], [1, \"Davolio\", \"Nancy\", 149], [8, \"Callahan\", \"Laura\", 146], [6, \"Suyama\", \"Michael\", 142]], \"row_count\": 9, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT COUNT(DISTINCT EmployeeID) as TotalEmployees\nFROM Orders\nWHERE OrderDate >= '2021-01-01' AND OrderDate < '2022-01-01'"
+     },
+     "result": "{\"sql\": \"SELECT COUNT(DISTINCT EmployeeID) as TotalEmployees\\nFROM Orders\\nWHERE OrderDate >= '2021-01-01' AND OrderDate < '2022-01-01'\", \"columns\": [\"TotalEmployees\"], \"rows\": [[9]], \"row_count\": 1, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT o.EmployeeID, o.OrderID, od.UnitPrice, od.Quantity, od.Discount\nFROM Orders o\nJOIN [Order Details] od ON o.OrderID = od.OrderID\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'"
+     },
+     "result": "{\"sql\": \"SELECT o.EmployeeID, o.OrderID, od.UnitPrice, od.Quantity, od.Discount\\nFROM Orders o\\nJOIN [Order Details] od ON o.OrderID = od.OrderID\\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\", \"columns\": [\"EmployeeID\", \"OrderID\", \"UnitPrice\", \"Quantity\", \"Discount\"], \"rows\": [[9, 11092, 123.79, 17, 0.0], [9, 11092, 12.5, 50, 0.0], [9, 11092, 12.75, 2, 0.0], [9, 11092, 21.35, 49, 0.0], [9, 11092, 14, 43, 0.0], [9, 11092, 15.5, 46, 0.0], [9, 11092, 32, 12, 0.0], [9, 11092, 25.89, 4, 0.0], [9, 11092, 18, 46, 0.0], [9, 11092, 97, 7, 0.0], [9, 11092, 40, 35, 0.0], [9, 11092, 38, 18, 0.0], [9, 11092, 18, 32, 0.0], [9, 11092, 12.5, 46, 0.0], [9, 11092, 21, 41, 0.0], [9, 11092, 4.5, 27, 0.0], [9, 11092, 19, 9, 0.0], [9, 11092, 13, 31, 0.0], [9, 11092, 30, 3, 0.0], [9, 11092, 2.5, 15, 0.0], [9, 11092, 31, 22, 0.0], [9, 11092, 16.25, 25, 0.0], [1, 11104, 21.5, 28, 0.0], [1, 11104, 34.8, 5, 0.0], [1, 11104, 32, 16, 0.0], [1, 11104, 17.45, 31, 0.0], [1, 11104, 17, 10, 0.0], [1, 11104, 12.5, 20, 0.0], [1, 11104, 14, 7, 0.0], [1, 11104, 12.75, 26, 0.0], [4, 11110, 9.65, 49, 0.0], [4, 11110, 33.25, 14, 0.0], [4, 11110, 14, 28, 0.0], [4, 11110, 53, 10, 0.0], [4, 11110, 15, 29, 0.0], [4, 11110, 18, 16, 0.0], [4, 11110, 39, 18, 0.0], [4, 11110, 23.25, 45, 0.0], [4, 11110, 36, 46, 0.0], [4, 11110, 34.8, 29, 0.0], [4, 11110, 18, 16, 0.0], [4, 11110, 12.75, 19, 0.0], [4, 11110, 32, 43, 0.0], [4, 11110, 15, 48, 0.0], [4, 11110, 17.45, 22, 0.0], [4, 11110, 263.5, 36, 0.0], [4, 11110, 25.89, 8, 0.0], [4, 11110, 4.5, 15, 0.0], [4, 11110, 81, 26, 0.0], [4, 11110, 12, 29, 0.0]], \"row_count\": 50, \"truncated\": true}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT o.EmployeeID, o.OrderID, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) as OrderRevenue\nFROM Orders o\nJOIN [Order Details] od ON o.OrderID = od.OrderID\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\nGROUP BY o.EmployeeID, o.OrderID\nORDER BY o.EmployeeID, o.OrderID"
+     },
+     "result": "{\"sql\": \"SELECT o.EmployeeID, o.OrderID, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) as OrderRevenue\\nFROM Orders o\\nJOIN [Order Details] od ON o.OrderID = od.OrderID\\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\\nGROUP BY o.EmployeeID, o.OrderID\\nORDER BY o.EmployeeID, o.OrderID\", \"columns\": [\"EmployeeID\", \"OrderID\", \"OrderRevenue\"], \"rows\": [[1, 11104, 2678.45], [1, 11124, 53773.409999999996], [1, 11584, 8861.25], [1, 11606, 10715.98], [1, 11636, 9388.3], [1, 12016, 32552.73], [1, 12245, 23876.85], [1, 12373, 41968.57], [1, 12473, 14892.65], [1, 12528, 50373.91], [1, 12662, 29534.95], [1, 12849, 50632.25], [1, 12981, 11730.84], [1, 13049, 49496.16], [1, 13210, 48549.67], [1, 13406, 44930.23], [1, 13409, 36193.659999999996], [1, 13436, 37308.99], [1, 13520, 19723.05], [1, 13576, 32122.81], [1, 13611, 3317.4], [1, 13648, 2169.7], [1, 13718, 17518.89], [1, 13758, 52583.93], [1, 13772, 25983.7], [1, 13991, 45163.68], [1, 14274, 12608.1], [1, 14280, 28534.77], [1, 14383, 49592.51], [1, 14487, 21219.39], [1, 14836, 1553.5], [1, 14985, 7377.8], [1, 15691, 30201.64], [1, 15702, 51357.44], [1, 15834, 2134.65], [1, 16120, 17154.58], [1, 16143, 10672.6], [1, 16163, 1992.3999999999999], [1, 16273, 27378.399999999998], [1, 16360, 54691.44], [1, 16432, 19987.66], [1, 16443, 38276.11], [1, 16573, 25256.01], [1, 16792, 28769.65], [1, 16848, 32417.84], [1, 16863, 33880.53], [1, 16946, 40892.08], [1, 17233, 49888.61], [1, 17328, 22742.69], [1, 17348, 5605.5]], \"row_count\": 50, \"truncated\": true}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT o.EmployeeID, \n       COUNT(DISTINCT o.OrderID) as OrderCount,\n       SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) as TotalRevenue\nFROM Orders o\nJOIN [Order Details] od ON o.OrderID = od.OrderID\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\nGROUP BY o.EmployeeID\nORDER BY o.EmployeeID"
+     },
+     "result": "{\"sql\": \"SELECT o.EmployeeID, \\n       COUNT(DISTINCT o.OrderID) as OrderCount,\\n       SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) as TotalRevenue\\nFROM Orders o\\nJOIN [Order Details] od ON o.OrderID = od.OrderID\\nWHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\\nGROUP BY o.EmployeeID\\nORDER BY o.EmployeeID\", \"columns\": [\"EmployeeID\", \"OrderCount\", \"TotalRevenue\"], \"rows\": [[1, 149, 4147667.06], [2, 163, 4751492.45], [3, 162, 4853722.93], [4, 176, 5570857.6], [5, 158, 4368092.21], [6, 142, 4197406.82], [7, 158, 4528482.16], [8, 146, 4311973.72], [9, 166, 4625854.79]], \"row_count\": 9, \"truncated\": false}"
+    }
+   ],
+   "requests": 8,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 101.0,
+   "progress_error": null
+  }
+ ]
+}

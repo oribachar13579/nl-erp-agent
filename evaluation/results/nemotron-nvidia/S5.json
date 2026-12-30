@@ -1,0 +1,45 @@
+{
+ "id": "S5",
+ "question": "Which discontinued products still have units on order from suppliers?",
+ "group": "edge",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T17:52:14+02:00",
+   "our_side": false,
+   "answer": "No discontinued products have units currently on order from suppliers. The query checking for products where `Discontinued = '1'` and `UnitsOnOrder > 0` returned zero rows.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "describe_table",
+     "arguments": {
+      "table": "Products"
+     },
+     "result": "{\"table\": \"Products\", \"row_count\": 77, \"columns\": [{\"name\": \"ProductID\", \"type\": \"INTEGER\", \"primary_key\": true}, {\"name\": \"ProductName\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"SupplierID\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"CategoryID\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"QuantityPerUnit\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"UnitPrice\", \"type\": \"NUMERIC\", \"primary_key\": false}, {\"name\": \"UnitsInStock\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"UnitsOnOrder\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"ReorderLevel\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"Discontinued\", \"type\": \"TEXT\", \"primary_key\": false}], \"sample_rows\": [{\"ProductID\": 1, \"ProductName\": \"Chai\", \"SupplierID\": 1, \"CategoryID\": 1, \"QuantityPerUnit\": \"10 boxes x 20 bags\", \"UnitPrice\": 18, \"UnitsInStock\": 39, \"UnitsOnOrder\": 0, \"ReorderLevel\": 10, \"Discontinued\": \"0\"}, {\"ProductID\": 2, \"ProductName\": \"Chang\", \"SupplierID\": 1, \"CategoryID\": 1, \"QuantityPerUnit\": \"24 - 12 oz bottles\", \"UnitPrice\": 19, \"UnitsInStock\": 17, \"UnitsOnOrder\": 40, \"ReorderLevel\": 25, \"Discontinued\": \"0\"}, {\"ProductID\": 3, \"ProductName\": \"Aniseed Syrup\", \"SupplierID\": 1, \"CategoryID\": 2, \"QuantityPerUnit\": \"12 - 550 ml bottles\", \"UnitPrice\": 10, \"UnitsInStock\": 13, \"UnitsOnOrder\": 70, \"ReorderLevel\": 25, \"Discontinued\": \"0\"}]}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductID, ProductName, Discontinued, UnitsOnOrder \nFROM Products \nWHERE Discontinued = '1' AND UnitsOnOrder > 0"
+     },
+     "result": "{\"sql\": \"SELECT ProductID, ProductName, Discontinued, UnitsOnOrder \\nFROM Products \\nWHERE Discontinued = '1' AND UnitsOnOrder > 0\", \"columns\": [\"ProductID\", \"ProductName\", \"Discontinued\", \"UnitsOnOrder\"], \"rows\": [], \"row_count\": 0, \"truncated\": false}"
+    }
+   ],
+   "requests": 4,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 17.86,
+   "progress_error": null
+  }
+ ]
+}

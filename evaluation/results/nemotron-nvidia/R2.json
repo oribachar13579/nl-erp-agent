@@ -1,0 +1,38 @@
+{
+ "id": "R2",
+ "question": "Which 5 products sold the most units in the last month?",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T17:55:44+02:00",
+   "our_side": false,
+   "answer": "The top‑5 products by units sold in the last month (2023‑09‑01 to 2023‑09‑30) are:\n\n1. **Teatime Chocolate Biscuits** – 2 053 units  \n2. **Sirop d'érable** – 1 963 units  \n3. **Louisiana Hot Spiced Okra** – 1 922 units  \n4. **Escargots de Bourgogne** – 1 853 units  \n5. **Inlagd Sill** – 1 838 units",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT p.ProductName, SUM(od.Quantity) AS TotalUnits\nFROM Products p\nJOIN [Order Details] od ON p.ProductID = od.ProductID\nJOIN Orders o ON o.OrderID = od.OrderID\nWHERE o.OrderDate >= '2023-09-01' AND o.OrderDate < '2023-10-01'\nGROUP BY p.ProductID, p.ProductName\nORDER BY TotalUnits DESC\nLIMIT 5"
+     },
+     "result": "{\"sql\": \"SELECT p.ProductName, SUM(od.Quantity) AS TotalUnits\\nFROM Products p\\nJOIN [Order Details] od ON p.ProductID = od.ProductID\\nJOIN Orders o ON o.OrderID = od.OrderID\\nWHERE o.OrderDate >= '2023-09-01' AND o.OrderDate < '2023-10-01'\\nGROUP BY p.ProductID, p.ProductName\\nORDER BY TotalUnits DESC\\nLIMIT 5\", \"columns\": [\"ProductName\", \"TotalUnits\"], \"rows\": [[\"Teatime Chocolate Biscuits\", 2053], [\"Sirop d'érable\", 1963], [\"Louisiana Hot Spiced Okra\", 1922], [\"Escargots de Bourgogne\", 1853], [\"Inlagd Sill\", 1838]], \"row_count\": 5, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 26.31,
+   "progress_error": null
+  }
+ ]
+}

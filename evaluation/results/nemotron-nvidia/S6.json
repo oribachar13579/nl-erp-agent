@@ -1,0 +1,45 @@
+{
+ "id": "S6",
+ "question": "Which active (not discontinued) products are currently below their reorder level?",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T17:52:31+02:00",
+   "our_side": false,
+   "answer": "There are **18 active products** currently below their reorder level. Here are the first few examples:\n\n| ProductID | ProductName          | UnitsInStock | ReorderLevel |\n|-----------|----------------------|--------------|--------------|\n| 2         | Chang                | 17           | 25           |\n| 3         | Aniseed Syrup        | 13           | 25           |\n| 11        | Queso Cabrales       | 22           | 30           |\n| 21        | Sir Rodney's Scones| 3            | 5            |\n| 31        | Gorgonzola Telino    | 0            | 20           |\n| …         | …                    | …            | …            |\n\nAll 18 products have `Discontinued = '0'` and `UnitsInStock < ReorderLevel`.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "describe_table",
+     "arguments": {
+      "table": "Products"
+     },
+     "result": "{\"table\": \"Products\", \"row_count\": 77, \"columns\": [{\"name\": \"ProductID\", \"type\": \"INTEGER\", \"primary_key\": true}, {\"name\": \"ProductName\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"SupplierID\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"CategoryID\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"QuantityPerUnit\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"UnitPrice\", \"type\": \"NUMERIC\", \"primary_key\": false}, {\"name\": \"UnitsInStock\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"UnitsOnOrder\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"ReorderLevel\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"Discontinued\", \"type\": \"TEXT\", \"primary_key\": false}], \"sample_rows\": [{\"ProductID\": 1, \"ProductName\": \"Chai\", \"SupplierID\": 1, \"CategoryID\": 1, \"QuantityPerUnit\": \"10 boxes x 20 bags\", \"UnitPrice\": 18, \"UnitsInStock\": 39, \"UnitsOnOrder\": 0, \"ReorderLevel\": 10, \"Discontinued\": \"0\"}, {\"ProductID\": 2, \"ProductName\": \"Chang\", \"SupplierID\": 1, \"CategoryID\": 1, \"QuantityPerUnit\": \"24 - 12 oz bottles\", \"UnitPrice\": 19, \"UnitsInStock\": 17, \"UnitsOnOrder\": 40, \"ReorderLevel\": 25, \"Discontinued\": \"0\"}, {\"ProductID\": 3, \"ProductName\": \"Aniseed Syrup\", \"SupplierID\": 1, \"CategoryID\": 2, \"QuantityPerUnit\": \"12 - 550 ml bottles\", \"UnitPrice\": 10, \"UnitsInStock\": 13, \"UnitsOnOrder\": 70, \"ReorderLevel\": 25, \"Discontinued\": \"0\"}]}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ProductID, ProductName, UnitsInStock, ReorderLevel, Discontinued\nFROM Products\nWHERE Discontinued = '0' AND UnitsInStock < ReorderLevel"
+     },
+     "result": "{\"sql\": \"SELECT ProductID, ProductName, UnitsInStock, ReorderLevel, Discontinued\\nFROM Products\\nWHERE Discontinued = '0' AND UnitsInStock < ReorderLevel\", \"columns\": [\"ProductID\", \"ProductName\", \"UnitsInStock\", \"ReorderLevel\", \"Discontinued\"], \"rows\": [[2, \"Chang\", 17, 25, \"0\"], [3, \"Aniseed Syrup\", 13, 25, \"0\"], [11, \"Queso Cabrales\", 22, 30, \"0\"], [21, \"Sir Rodney's Scones\", 3, 5, \"0\"], [30, \"Nord-Ost Matjeshering\", 10, 15, \"0\"], [31, \"Gorgonzola Telino\", 0, 20, \"0\"], [32, \"Mascarpone Fabioli\", 9, 25, \"0\"], [37, \"Gravad lax\", 11, 25, \"0\"], [43, \"Ipoh Coffee\", 17, 25, \"0\"], [45, \"Rogede sild\", 5, 15, \"0\"], [48, \"Chocolade\", 15, 25, \"0\"], [49, \"Maxilaku\", 10, 15, \"0\"], [56, \"Gnocchi di nonna Alice\", 21, 30, \"0\"], [64, \"Wimmers gute Semmelknödel\", 22, 30, \"0\"], [66, \"Louisiana Hot Spiced Okra\", 4, 20, \"0\"], [68, \"Scottish Longbreads\", 6, 15, \"0\"], [70, \"Outback Lager\", 15, 30, \"0\"], [74, \"Longlife Tofu\", 4, 5, \"0\"]], \"row_count\": 18, \"truncated\": false}"
+    }
+   ],
+   "requests": 4,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 23.39,
+   "progress_error": null
+  }
+ ]
+}

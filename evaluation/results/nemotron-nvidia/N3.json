@@ -1,0 +1,45 @@
+{
+ "id": "N3",
+ "question": "Looking only at orders placed in 2020: among ship countries with at least 50 orders, which 3 had the highest share of late shipments? Compare by calendar day.",
+ "group": "regular",
+ "model_key": "nemotron-nvidia",
+ "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+ "temperature": 0,
+ "git_commit": "ad66df9",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T17:59:22+02:00",
+   "our_side": false,
+   "answer": "Based on orders placed in 2020 (Jan 1 – Dec 31), among ship countries with at least 50 orders, the top 3 by late‑shipment share are:\n\n| Rank | Ship Country | Total Orders | Late Shipments | Share |\n|------|--------------|--------------|----------------|-------|\n| 1 | **Mexico** | 64 | 21 | 32.8% |\n| 2 | **Germany** | 205 | 61 | 29.8% |\n| 3 | **Argentina** | 58 | 16 | 27.6% |\n\n**Late shipment definition:** an order is late when `ShippedDate > RequiredDate`. All shares are calculated from orders with `OrderDate >= '2020-01-01' AND OrderDate < '2021-01-01'`.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "describe_table",
+     "arguments": {
+      "table": "Orders"
+     },
+     "result": "{\"table\": \"Orders\", \"row_count\": 16282, \"columns\": [{\"name\": \"OrderID\", \"type\": \"INTEGER\", \"primary_key\": true}, {\"name\": \"CustomerID\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"EmployeeID\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"OrderDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"RequiredDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"ShippedDate\", \"type\": \"DATETIME\", \"primary_key\": false}, {\"name\": \"ShipVia\", \"type\": \"INTEGER\", \"primary_key\": false}, {\"name\": \"Freight\", \"type\": \"NUMERIC\", \"primary_key\": false}, {\"name\": \"ShipName\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipAddress\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipCity\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipRegion\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipPostalCode\", \"type\": \"TEXT\", \"primary_key\": false}, {\"name\": \"ShipCountry\", \"type\": \"TEXT\", \"primary_key\": false}], \"sample_rows\": [{\"OrderID\": 10248, \"CustomerID\": \"VINET\", \"EmployeeID\": 5, \"OrderDate\": \"2016-07-04\", \"RequiredDate\": \"2016-08-01\", \"ShippedDate\": \"2016-07-16\", \"ShipVia\": 3, \"Freight\": 16.75, \"ShipName\": \"Vins et alcools Chevalier\", \"ShipAddress\": \"59 rue de l-Abbaye\", \"ShipCity\": \"Reims\", \"ShipRegion\": \"Western Europe\", \"ShipPostalCode\": \"51100\", \"ShipCountry\": \"France\"}, {\"OrderID\": 10249, \"CustomerID\": \"TOMSP\", \"EmployeeID\": 6, \"OrderDate\": \"2016-07-05\", \"RequiredDate\": \"2016-08-16\", \"ShippedDate\": \"2016-07-10\", \"ShipVia\": 1, \"Freight\": 22.25, \"ShipName\": \"Toms Spezialitäten\", \"ShipAddress\": \"Luisenstr. 48\", \"ShipCity\": \"Münster\", \"ShipRegion\": \"Western Europe\", \"ShipPostalCode\": \"44087\", \"ShipCountry\": \"Germany\"}, {\"OrderID\": 10250, \"CustomerID\": \"HANAR\", \"EmployeeID\": 4, \"OrderDate\": \"2016-07-08\", \"RequiredDate\": \"2016-08-05\", \"ShippedDate\": \"2016-07-12\", \"ShipVia\": 2, \"Freight\": 25, \"ShipName\": \"Hanari Carnes\", \"ShipAddress\": \"Rua do Paço, 67\", \"ShipCity\": \"Rio de Janeiro\", \"ShipRegion\": \"South America\", \"ShipPostalCode\": \"05454-876\", \"ShipCountry\": \"Brazil\"}]}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT ShipCountry, COUNT(*) as total_orders,\n       SUM(CASE WHEN ShippedDate > RequiredDate THEN 1 ELSE 0 END) as late_shipping\nFROM Orders\nWHERE OrderDate >= '2020-01-01' AND OrderDate < '2021-01-01'\nGROUP BY ShipCountry\nHAVING total_orders >= 50\nORDER BY late_shipping * 1.0 / total_orders DESC\nLIMIT 3"
+     },
+     "result": "{\"sql\": \"SELECT ShipCountry, COUNT(*) as total_orders,\\n       SUM(CASE WHEN ShippedDate > RequiredDate THEN 1 ELSE 0 END) as late_shipping\\nFROM Orders\\nWHERE OrderDate >= '2020-01-01' AND OrderDate < '2021-01-01'\\nGROUP BY ShipCountry\\nHAVING total_orders >= 50\\nORDER BY late_shipping * 1.0 / total_orders DESC\\nLIMIT 3\", \"columns\": [\"ShipCountry\", \"total_orders\", \"late_shipping\"], \"rows\": [[\"Mexico\", 64, 21], [\"Germany\", 205, 61], [\"Argentina\", 58, 16]], \"row_count\": 3, \"truncated\": false}"
+    }
+   ],
+   "requests": 4,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-nvidia",
+   "elapsed_sec": 36.36,
+   "progress_error": null
+  }
+ ]
+}
