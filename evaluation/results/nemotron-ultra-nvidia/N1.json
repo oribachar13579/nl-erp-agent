@@ -1,0 +1,38 @@
+{
+ "id": "N1",
+ "question": "Revenue fell from 2021 to 2022. Which product category contributed most to the drop, and by how much?",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:49:46+02:00",
+   "our_side": false,
+   "answer": "The **Beverages** category contributed most to the revenue drop from 2021 to 2022, with a decline of **$450,717** (from $8,703,968 in 2021 to $8,253,251 in 2022).",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH revenue_by_year AS (\n    SELECT \n        c.CategoryName,\n        strftime('%Y', o.OrderDate) AS year,\n        SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue\n    FROM Orders o\n    JOIN \"Order Details\" od ON o.OrderID = od.OrderID\n    JOIN Products p ON od.ProductID = p.ProductID\n    JOIN Categories c ON p.CategoryID = c.CategoryID\n    WHERE strftime('%Y', o.OrderDate) IN ('2021', '2022')\n    GROUP BY c.CategoryName, strftime('%Y', o.OrderDate)\n)\nSELECT \n    CategoryName,\n    MAX(CASE WHEN year = '2021' THEN revenue END) AS revenue_2021,\n    MAX(CASE WHEN year = '2022' THEN revenue END) AS revenue_2022,\n    (MAX(CASE WHEN year = '2022' THEN revenue END) - MAX(CASE WHEN year = '2021' THEN revenue END)) AS revenue_change\nFROM revenue_by_year\nGROUP BY CategoryName\nORDER BY revenue_change ASC\nLIMIT 1;"
+     },
+     "result": "{\"sql\": \"WITH revenue_by_year AS (\\n    SELECT \\n        c.CategoryName,\\n        strftime('%Y', o.OrderDate) AS year,\\n        SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue\\n    FROM Orders o\\n    JOIN \\\"Order Details\\\" od ON o.OrderID = od.OrderID\\n    JOIN Products p ON od.ProductID = p.ProductID\\n    JOIN Categories c ON p.CategoryID = c.CategoryID\\n    WHERE strftime('%Y', o.OrderDate) IN ('2021', '2022')\\n    GROUP BY c.CategoryName, strftime('%Y', o.OrderDate)\\n)\\nSELECT \\n    CategoryName,\\n    MAX(CASE WHEN year = '2021' THEN revenue END) AS revenue_2021,\\n    MAX(CASE WHEN year = '2022' THEN revenue END) AS revenue_2022,\\n    (MAX(CASE WHEN year = '2022' THEN revenue END) - MAX(CASE WHEN year = '2021' THEN revenue END)) AS revenue_change\\nFROM revenue_by_year\\nGROUP BY CategoryName\\nORDER BY revenue_change ASC\\nLIMIT 1\", \"columns\": [\"CategoryName\", \"revenue_2021\", \"revenue_2022\", \"revenue_change\"], \"rows\": [[\"Beverages\", 8703968.0, 8253251.0, -450717.0]], \"row_count\": 1, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 3.89,
+   "progress_error": null
+  }
+ ]
+}

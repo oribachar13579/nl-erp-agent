@@ -1,0 +1,38 @@
+{
+ "id": "J3",
+ "question": "For each employee, what was the 2017 revenue before and after discounts?",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:49:20+02:00",
+   "our_side": false,
+   "answer": "For 2017 (January 1 – December 31), each employee’s revenue was:\n\n| Employee | Revenue before discounts | Revenue after discounts |\n|----------|--------------------------|-------------------------|\n| Nancy Davolio | 4,851,063.35 | 4,846,677.85 |\n| Andrew Fuller | 4,763,690.96 | 4,759,176.50 |\n| Janet Leverling | 4,359,549.39 | 4,355,786.94 |\n| Margaret Peacock | 4,547,064.64 | 4,536,396.73 |\n| Steven Buchanan | 4,533,068.26 | 4,531,189.68 |\n| Michael Suyama | 4,751,309.61 | 4,748,443.98 |\n| Robert King | 4,763,991.92 | 4,757,773.98 |\n| Laura Callahan | 3,902,867.57 | 3,899,123.67 |\n| Anne Dodsworth | 3,778,602.08 | 3,775,334.92 |\n\nDiscounts reduced total revenue by about 0.1–0.3% per employee.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    e.EmployeeID,\n    e.FirstName || ' ' || e.LastName AS \"Employee name\",\n    SUM(od.UnitPrice * od.Quantity) AS \"Revenue before discounts\",\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS \"Revenue after discounts\"\nFROM Employees e\nJOIN Orders o ON o.EmployeeID = e.EmployeeID\nJOIN \"Order Details\" od ON od.OrderID = o.OrderID\nWHERE o.OrderDate >= '2017-01-01' AND o.OrderDate < '2018-01-01'\nGROUP BY e.EmployeeID, e.FirstName, e.LastName\nORDER BY e.EmployeeID;"
+     },
+     "result": "{\"sql\": \"SELECT \\n    e.EmployeeID,\\n    e.FirstName || ' ' || e.LastName AS \\\"Employee name\\\",\\n    SUM(od.UnitPrice * od.Quantity) AS \\\"Revenue before discounts\\\",\\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS \\\"Revenue after discounts\\\"\\nFROM Employees e\\nJOIN Orders o ON o.EmployeeID = e.EmployeeID\\nJOIN \\\"Order Details\\\" od ON od.OrderID = o.OrderID\\nWHERE o.OrderDate >= '2017-01-01' AND o.OrderDate < '2018-01-01'\\nGROUP BY e.EmployeeID, e.FirstName, e.LastName\\nORDER BY e.EmployeeID\", \"columns\": [\"EmployeeID\", \"Employee name\", \"Revenue before discounts\", \"Revenue after discounts\"], \"rows\": [[1, \"Nancy Davolio\", 4851063.35, 4846677.8475], [2, \"Andrew Fuller\", 4763690.96, 4759176.5], [3, \"Janet Leverling\", 4359549.39, 4355786.9355], [4, \"Margaret Peacock\", 4547064.64, 4536396.731], [5, \"Steven Buchanan\", 4533068.26, 4531189.6775], [6, \"Michael Suyama\", 4751309.61, 4748443.9795], [7, \"Robert King\", 4763991.92, 4757773.975], [8, \"Laura Callahan\", 3902867.57, 3899123.665], [9, \"Anne Dodsworth\", 3778602.08, 3775334.9225]], \"row_count\": 9, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 4.88,
+   "progress_error": null
+  }
+ ]
+}

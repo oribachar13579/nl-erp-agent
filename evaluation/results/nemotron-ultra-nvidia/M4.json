@@ -1,0 +1,38 @@
+{
+ "id": "M4",
+ "question": "Which employees handled more orders than the average employee in 2021, but earned less revenue per order than average?",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:50:12+02:00",
+   "our_side": false,
+   "answer": "In 2021 (January 1 to December 31), three employees handled more orders than the average employee (157.8 orders) but generated less revenue per order than the average ($29,096.46):\n\n| Employee | Orders handled | Total revenue | Revenue per order |\n|----------|----------------|---------------|-------------------|\n| Anne Dodsworth | 166 | $4,625,854.79 | $27,866.60 |\n| Steven Buchanan | 158 | $4,368,092.21 | $27,646.15 |\n| Robert King | 158 | $4,528,482.16 | $28,661.28 |\n\nAll three exceeded the average order count but fell below the average revenue per order.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH orders_2021 AS (\n    SELECT \n        o.OrderID,\n        o.EmployeeID,\n        e.FirstName || ' ' || e.LastName AS EmployeeName\n    FROM Orders o\n    JOIN Employees e ON o.EmployeeID = e.EmployeeID\n    WHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\n),\nemployee_stats AS (\n    SELECT \n        o.EmployeeID,\n        o.EmployeeName,\n        COUNT(DISTINCT o.OrderID) AS OrderCount,\n        SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS TotalRevenue\n    FROM orders_2021 o\n    JOIN \"Order Details\" od ON o.OrderID = od.OrderID\n    GROUP BY o.EmployeeID, o.EmployeeName\n),\naverages AS (\n    SELECT \n        AVG(OrderCount) AS AvgOrdersPerEmployee,\n        AVG(TotalRevenue / OrderCount) AS AvgRevenuePerOrder\n    FROM employee_stats\n)\nSELECT \n    es.EmployeeName,\n    es.OrderCount,\n    ROUND(es.TotalRevenue, 2) AS TotalRevenue,\n    ROUND(es.TotalRevenue / es.OrderCount, 2) AS RevenuePerOrder,\n    ROUND(a.AvgOrdersPerEmployee, 2) AS AvgOrdersPerEmployee,\n    ROUND(a.AvgRevenuePerOrder, 2) AS AvgRevenuePerOrder\nFROM employee_stats es\nCROSS JOIN averages a\nWHERE es.OrderCount > a.AvgOrdersPerEmployee\n  AND (es.TotalRevenue / es.OrderCount) < a.AvgRevenuePerOrder\nORDER BY es.OrderCount DESC;"
+     },
+     "result": "{\"sql\": \"WITH orders_2021 AS (\\n    SELECT \\n        o.OrderID,\\n        o.EmployeeID,\\n        e.FirstName || ' ' || e.LastName AS EmployeeName\\n    FROM Orders o\\n    JOIN Employees e ON o.EmployeeID = e.EmployeeID\\n    WHERE o.OrderDate >= '2021-01-01' AND o.OrderDate < '2022-01-01'\\n),\\nemployee_stats AS (\\n    SELECT \\n        o.EmployeeID,\\n        o.EmployeeName,\\n        COUNT(DISTINCT o.OrderID) AS OrderCount,\\n        SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS TotalRevenue\\n    FROM orders_2021 o\\n    JOIN \\\"Order Details\\\" od ON o.OrderID = od.OrderID\\n    GROUP BY o.EmployeeID, o.EmployeeName\\n),\\naverages AS (\\n    SELECT \\n        AVG(OrderCount) AS AvgOrdersPerEmployee,\\n        AVG(TotalRevenue / OrderCount) AS AvgRevenuePerOrder\\n    FROM employee_stats\\n)\\nSELECT \\n    es.EmployeeName,\\n    es.OrderCount,\\n    ROUND(es.TotalRevenue, 2) AS TotalRevenue,\\n    ROUND(es.TotalRevenue / es.OrderCount, 2) AS RevenuePerOrder,\\n    ROUND(a.AvgOrdersPerEmployee, 2) AS AvgOrdersPerEmployee,\\n    ROUND(a.AvgRevenuePerOrder, 2) AS AvgRevenuePerOrder\\nFROM employee_stats es\\nCROSS JOIN averages a\\nWHERE es.OrderCount > a.AvgOrdersPerEmployee\\n  AND (es.TotalRevenue / es.OrderCount) < a.AvgRevenuePerOrder\\nORDER BY es.OrderCount DESC\", \"columns\": [\"EmployeeName\", \"OrderCount\", \"TotalRevenue\", \"RevenuePerOrder\", \"AvgOrdersPerEmployee\", \"AvgRevenuePerOrder\"], \"rows\": [[\"Anne Dodsworth\", 166, 4625854.79, 27866.6, 157.78, 29096.46], [\"Steven Buchanan\", 158, 4368092.21, 27646.15, 157.78, 29096.46], [\"Robert King\", 158, 4528482.16, 28661.28, 157.78, 29096.46]], \"row_count\": 3, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 8.91,
+   "progress_error": null
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "id": "S1",
+ "question": "What percentage of orders placed in 2021 shipped late, compared to orders placed in 2022? Compare by calendar day.",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:49:28+02:00",
+   "our_side": false,
+   "answer": "**Late shipment rates by year (orders placed in 2021 vs. 2022):**\n\n| Year | Orders shipped | Late shipments | Late % |\n|------|----------------|----------------|--------|\n| 2021 | 1,420 | 316 | **22.25%** |\n| 2022 | 1,352 | 317 | **23.45%** |\n\n**Comparison:** Orders placed in 2022 shipped late slightly more often (23.45%) than those placed in 2021 (22.25%), a difference of about 1.2 percentage points.\n\n*Date ranges used: 2021-01-01 to 2021-12-31 and 2022-01-01 to 2022-12-31. Only orders with both a ShippedDate and a RequiredDate were included.*",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH orders_2021 AS (\n  SELECT \n    OrderID,\n    date(OrderDate) as order_date,\n    date(RequiredDate) as required_date,\n    date(ShippedDate) as shipped_date,\n    CASE WHEN date(ShippedDate) > date(RequiredDate) THEN 1 ELSE 0 END as is_late\n  FROM Orders\n  WHERE date(OrderDate) >= '2021-01-01' AND date(OrderDate) < '2022-01-01'\n    AND ShippedDate IS NOT NULL\n    AND RequiredDate IS NOT NULL\n),\norders_2022 AS (\n  SELECT \n    OrderID,\n    date(OrderDate) as order_date,\n    date(RequiredDate) as required_date,\n    date(ShippedDate) as shipped_date,\n    CASE WHEN date(ShippedDate) > date(RequiredDate) THEN 1 ELSE 0 END as is_late\n  FROM Orders\n  WHERE date(OrderDate) >= '2022-01-01' AND date(OrderDate) < '2023-01-01'\n    AND ShippedDate IS NOT NULL\n    AND RequiredDate IS NOT NULL\n)\nSELECT \n  '2021' as year,\n  COUNT(*) as total_orders,\n  SUM(is_late) as late_orders,\n  ROUND(100.0 * SUM(is_late) / COUNT(*), 2) as late_percentage\nFROM orders_2021\nUNION ALL\nSELECT \n  '2022' as year,\n  COUNT(*) as total_orders,\n  SUM(is_late) as late_orders,\n  ROUND(100.0 * SUM(is_late) / COUNT(*), 2) as late_percentage\nFROM orders_2022;"
+     },
+     "result": "{\"sql\": \"WITH orders_2021 AS (\\n  SELECT \\n    OrderID,\\n    date(OrderDate) as order_date,\\n    date(RequiredDate) as required_date,\\n    date(ShippedDate) as shipped_date,\\n    CASE WHEN date(ShippedDate) > date(RequiredDate) THEN 1 ELSE 0 END as is_late\\n  FROM Orders\\n  WHERE date(OrderDate) >= '2021-01-01' AND date(OrderDate) < '2022-01-01'\\n    AND ShippedDate IS NOT NULL\\n    AND RequiredDate IS NOT NULL\\n),\\norders_2022 AS (\\n  SELECT \\n    OrderID,\\n    date(OrderDate) as order_date,\\n    date(RequiredDate) as required_date,\\n    date(ShippedDate) as shipped_date,\\n    CASE WHEN date(ShippedDate) > date(RequiredDate) THEN 1 ELSE 0 END as is_late\\n  FROM Orders\\n  WHERE date(OrderDate) >= '2022-01-01' AND date(OrderDate) < '2023-01-01'\\n    AND ShippedDate IS NOT NULL\\n    AND RequiredDate IS NOT NULL\\n)\\nSELECT \\n  '2021' as year,\\n  COUNT(*) as total_orders,\\n  SUM(is_late) as late_orders,\\n  ROUND(100.0 * SUM(is_late) / COUNT(*), 2) as late_percentage\\nFROM orders_2021\\nUNION ALL\\nSELECT \\n  '2022' as year,\\n  COUNT(*) as total_orders,\\n  SUM(is_late) as late_orders,\\n  ROUND(100.0 * SUM(is_late) / COUNT(*), 2) as late_percentage\\nFROM orders_2022\", \"columns\": [\"year\", \"total_orders\", \"late_orders\", \"late_percentage\"], \"rows\": [[\"2021\", 1420, 316, 22.25], [\"2022\", 1352, 317, 23.45]], \"row_count\": 2, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 6.3,
+   "progress_error": null
+  }
+ ]
+}

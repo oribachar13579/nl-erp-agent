@@ -1,0 +1,38 @@
+{
+ "id": "A4",
+ "question": "Show me the recent large orders.",
+ "group": "edge",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:51:01+02:00",
+   "our_side": false,
+   "answer": "Here are the 10 largest orders from the last quarter (July 1 – September 30 2023), ranked by revenue:\n\n| OrderID | OrderDate | CustomerID | Customer name | Order revenue |\n|---------|-----------|------------|---------------|---------------|\n| 23242 | 2023-08-05 | LINOD | LINO-Delicateses | 67,459.35 |\n| 26273 | 2023-08-02 | RICSU | Richter Supermarkt | 63,297.63 |\n| 25980 | 2023-07-24 | SPECD | Spécialités du monde | 62,873.04 |\n| 15947 | 2023-07-02 | WELLI | Wellington Importadora | 61,867.00 |\n| 17684 | 2023-08-21 | ALFKI | Alfreds Futterkiste | 61,769.41 |\n| 14574 | 2023-07-17 | BOLID | Bólido Comidas preparadas | 61,410.59 |\n| 19052 | 2023-08-03 | HILAA | HILARION-Abastos | 60,116.86 |\n| 18253 | 2023-08-19 | AROUT | Around the Horn | 59,843.17 |\n| 12587 | 2023-08-08 | RANCH | Rancho grande | 58,603.84 |\n| 25401 | 2023-07-17 | WANDK | Die Wandernde Kuh | 58,288.62 |\n\nRevenue is calculated as Σ(UnitPrice × Quantity × (1 – Discount)) per order.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH order_revenue AS (\n    SELECT\n        od.OrderID,\n        SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS OrderRevenue\n    FROM \"Order Details\" od\n    GROUP BY od.OrderID\n)\nSELECT\n    o.OrderID,\n    o.OrderDate,\n    c.CustomerID,\n    c.CompanyName AS \"Customer name\",\n    orv.OrderRevenue AS \"Order revenue\"\nFROM Orders o\nJOIN order_revenue orv ON o.OrderID = orv.OrderID\nJOIN Customers c ON o.CustomerID = c.CustomerID\nWHERE o.OrderDate >= '2023-07-01' AND o.OrderDate < '2023-10-01'\nORDER BY orv.OrderRevenue DESC\nLIMIT 10;"
+     },
+     "result": "{\"sql\": \"WITH order_revenue AS (\\n    SELECT\\n        od.OrderID,\\n        SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS OrderRevenue\\n    FROM \\\"Order Details\\\" od\\n    GROUP BY od.OrderID\\n)\\nSELECT\\n    o.OrderID,\\n    o.OrderDate,\\n    c.CustomerID,\\n    c.CompanyName AS \\\"Customer name\\\",\\n    orv.OrderRevenue AS \\\"Order revenue\\\"\\nFROM Orders o\\nJOIN order_revenue orv ON o.OrderID = orv.OrderID\\nJOIN Customers c ON o.CustomerID = c.CustomerID\\nWHERE o.OrderDate >= '2023-07-01' AND o.OrderDate < '2023-10-01'\\nORDER BY orv.OrderRevenue DESC\\nLIMIT 10\", \"columns\": [\"OrderID\", \"OrderDate\", \"CustomerID\", \"Customer name\", \"Order revenue\"], \"rows\": [[23242, \"2023-08-05 17:23:35\", \"LINOD\", \"LINO-Delicateses\", 67459.35], [26273, \"2023-08-02 00:22:51\", \"RICSU\", \"Richter Supermarkt\", 63297.63], [25980, \"2023-07-24 02:31:08\", \"SPECD\", \"Spécialités du monde\", 62873.04], [15947, \"2023-07-02 05:58:12\", \"WELLI\", \"Wellington Importadora\", 61867.0], [17684, \"2023-08-21 18:01:37\", \"ALFKI\", \"Alfreds Futterkiste\", 61769.41], [14574, \"2023-07-17 05:20:11\", \"BOLID\", \"Bólido Comidas preparadas\", 61410.59], [19052, \"2023-08-03 05:58:02\", \"HILAA\", \"HILARION-Abastos\", 60116.86], [18253, \"2023-08-19 19:00:57\", \"AROUT\", \"Around the Horn\", 59843.17], [12587, \"2023-08-08 01:44:16\", \"RANCH\", \"Rancho grande\", 58603.84], [25401, \"2023-07-17 20:17:59\", \"WANDK\", \"Die Wandernde Kuh\", 58288.62]], \"row_count\": 10, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 7.44,
+   "progress_error": null
+  }
+ ]
+}

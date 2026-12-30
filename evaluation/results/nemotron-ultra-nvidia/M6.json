@@ -1,0 +1,38 @@
+{
+ "id": "M6",
+ "question": "In 2016 we had more orders than in 2015 but less revenue. What changed in the average order?",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:50:30+02:00",
+   "our_side": false,
+   "answer": "In 2016 the average order was **smaller in scope**, not cheaper per item.\n\n| Metric | 2015 | 2016 | Change |\n|--------|------|------|--------|\n| Orders | 1,449 | 1,506 | +3.9% |\n| Revenue | $41.4M | $40.6M | –2.1% |\n| **Avg order value** | **$28,588** | **$26,938** | **–5.8%** |\n| Avg lines per order | 39.0 | 36.6 | –6.2% |\n| Avg qty per line | 25.4 | 25.5 | ≈ same |\n| Avg discount | 0.00% | 0.04% | negligible |\n| Avg line revenue | $733 | $737 | +0.5% |\n\n**What changed:** Customers placed **fewer line items per order** (36.6 vs 39.0), while the typical line’s quantity and price stayed flat. That drop in lines per order drove the ~$1,650 decline in average order value, which more than offset the higher order count.",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "WITH yearly AS (\n  SELECT\n    strftime('%Y', o.OrderDate) AS year,\n    COUNT(DISTINCT o.OrderID) AS order_count,\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS total_revenue,\n    AVG(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS avg_line_revenue,\n    AVG(od.Quantity) AS avg_quantity_per_line,\n    AVG(od.Discount) AS avg_discount,\n    COUNT(od.OrderID) * 1.0 / COUNT(DISTINCT o.OrderID) AS avg_lines_per_order\n  FROM Orders o\n  JOIN \"Order Details\" od ON o.OrderID = od.OrderID\n  WHERE strftime('%Y', o.OrderDate) IN ('2015', '2016')\n  GROUP BY strftime('%Y', o.OrderDate)\n)\nSELECT\n  year,\n  order_count AS \"Orders\",\n  ROUND(total_revenue, 2) AS \"Revenue\",\n  ROUND(total_revenue / order_count, 2) AS \"Avg order value\",\n  ROUND(avg_lines_per_order, 2) AS \"Avg lines per order\",\n  ROUND(avg_quantity_per_line, 2) AS \"Avg qty per line\",\n  ROUND(avg_discount * 100, 2) AS \"Avg discount %\",\n  ROUND(avg_line_revenue, 2) AS \"Avg line revenue\"\nFROM yearly\nORDER BY year;"
+     },
+     "result": "{\"sql\": \"WITH yearly AS (\\n  SELECT\\n    strftime('%Y', o.OrderDate) AS year,\\n    COUNT(DISTINCT o.OrderID) AS order_count,\\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS total_revenue,\\n    AVG(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS avg_line_revenue,\\n    AVG(od.Quantity) AS avg_quantity_per_line,\\n    AVG(od.Discount) AS avg_discount,\\n    COUNT(od.OrderID) * 1.0 / COUNT(DISTINCT o.OrderID) AS avg_lines_per_order\\n  FROM Orders o\\n  JOIN \\\"Order Details\\\" od ON o.OrderID = od.OrderID\\n  WHERE strftime('%Y', o.OrderDate) IN ('2015', '2016')\\n  GROUP BY strftime('%Y', o.OrderDate)\\n)\\nSELECT\\n  year,\\n  order_count AS \\\"Orders\\\",\\n  ROUND(total_revenue, 2) AS \\\"Revenue\\\",\\n  ROUND(total_revenue / order_count, 2) AS \\\"Avg order value\\\",\\n  ROUND(avg_lines_per_order, 2) AS \\\"Avg lines per order\\\",\\n  ROUND(avg_quantity_per_line, 2) AS \\\"Avg qty per line\\\",\\n  ROUND(avg_discount * 100, 2) AS \\\"Avg discount %\\\",\\n  ROUND(avg_line_revenue, 2) AS \\\"Avg line revenue\\\"\\nFROM yearly\\nORDER BY year\", \"columns\": [\"year\", \"Orders\", \"Revenue\", \"Avg order value\", \"Avg lines per order\", \"Avg qty per line\", \"Avg discount %\", \"Avg line revenue\"], \"rows\": [[\"2015\", 1449, 41423456.72, 28587.62, 39.0, 25.44, 0.0, 732.94], [\"2016\", 1506, 40568672.36, 26938.03, 36.57, 25.52, 0.04, 736.54]], \"row_count\": 2, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 7.78,
+   "progress_error": null
+  }
+ ]
+}

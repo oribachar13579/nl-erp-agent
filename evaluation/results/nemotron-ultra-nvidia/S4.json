@@ -1,0 +1,38 @@
+{
+ "id": "S4",
+ "question": "As of 2023-10-28, how many orders were past their required date but still not shipped, per ship country?",
+ "group": "regular",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:48:35+02:00",
+   "our_side": false,
+   "answer": "As of 2023‑10‑28, there are **12 ship countries** with orders that were past their required date but still not shipped.  \nVenezuela and the USA each have **3** such orders; Germany, France, Brazil, Austria, and Argentina have **2** each; Switzerland, Mexico, Italy, Denmark, and Canada have **1** each.  \n(Filter: `RequiredDate < '2023-10-29'` and `ShippedDate IS NULL`.)",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    ShipCountry AS \"Ship Country\",\n    COUNT(*) AS \"Orders Past Required Date Not Shipped\"\nFROM Orders\nWHERE RequiredDate < '2023-10-29'\n  AND ShippedDate IS NULL\nGROUP BY ShipCountry\nORDER BY \"Orders Past Required Date Not Shipped\" DESC;"
+     },
+     "result": "{\"sql\": \"SELECT \\n    ShipCountry AS \\\"Ship Country\\\",\\n    COUNT(*) AS \\\"Orders Past Required Date Not Shipped\\\"\\nFROM Orders\\nWHERE RequiredDate < '2023-10-29'\\n  AND ShippedDate IS NULL\\nGROUP BY ShipCountry\\nORDER BY \\\"Orders Past Required Date Not Shipped\\\" DESC\", \"columns\": [\"Ship Country\", \"Orders Past Required Date Not Shipped\"], \"rows\": [[\"Venezuela\", 3], [\"USA\", 3], [\"Germany\", 2], [\"France\", 2], [\"Brazil\", 2], [\"Austria\", 2], [\"Argentina\", 2], [\"Switzerland\", 1], [\"Mexico\", 1], [\"Italy\", 1], [\"Denmark\", 1], [\"Canada\", 1]], \"row_count\": 12, \"truncated\": false}"
+    }
+   ],
+   "requests": 3,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 6.53,
+   "progress_error": null
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "id": "C4",
+ "question": "How did sales in Q1 2024 compare to Q1 2023?",
+ "group": "no_answer",
+ "model_key": "nemotron-ultra-nvidia",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "temperature": 0,
+ "git_commit": "bcde369",
+ "fingerprint": "358fc726c2e2",
+ "attempts": [
+  {
+   "started_at": "2026-12-30T18:51:25+02:00",
+   "our_side": false,
+   "answer": "The Northwind database only contains orders up to **October 28, 2023**, so **Q1 2024 (January–March 2024) has no data** and cannot be compared.\n\n**Q1 2023 revenue (Jan 1 – Mar 31, 2023): $9,499,658.73**\n\nIf you’d like, I can compare Q1 2023 with another period that exists in the data (e.g., Q4 2022, Q2 2023, or the last full quarter available).",
+   "steps": [
+    {
+     "tool": "list_tables",
+     "arguments": {},
+     "result": "{\"tables\": {\"Categories\": [\"CategoryID INTEGER PK\", \"CategoryName TEXT\", \"Description TEXT\", \"Picture BLOB\"], \"CustomerCustomerDemo\": [\"CustomerID TEXT PK FK->Customers.CustomerID\", \"CustomerTypeID TEXT PK FK->CustomerDemographics.CustomerTypeID\"], \"CustomerDemographics\": [\"CustomerTypeID TEXT PK\", \"CustomerDesc TEXT\"], \"Customers\": [\"CustomerID TEXT PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\"], \"EmployeeTerritories\": [\"EmployeeID INTEGER PK FK->Employees.EmployeeID\", \"TerritoryID TEXT PK FK->Territories.TerritoryID\"], \"Employees\": [\"EmployeeID INTEGER PK\", \"LastName TEXT\", \"FirstName TEXT\", \"Title TEXT\", \"TitleOfCourtesy TEXT\", \"BirthDate DATE\", \"HireDate DATE\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"HomePhone TEXT\", \"Extension TEXT\", \"Photo BLOB\", \"Notes TEXT\", \"ReportsTo INTEGER FK->Employees.EmployeeID\", \"PhotoPath TEXT\"], \"Order Details\": [\"OrderID INTEGER PK FK->Orders.OrderID\", \"ProductID INTEGER PK FK->Products.ProductID\", \"UnitPrice NUMERIC\", \"Quantity INTEGER\", \"Discount REAL\"], \"Orders\": [\"OrderID INTEGER PK\", \"CustomerID TEXT FK->Customers.CustomerID\", \"EmployeeID INTEGER FK->Employees.EmployeeID\", \"OrderDate DATETIME\", \"RequiredDate DATETIME\", \"ShippedDate DATETIME\", \"ShipVia INTEGER FK->Shippers.ShipperID\", \"Freight NUMERIC\", \"ShipName TEXT\", \"ShipAddress TEXT\", \"ShipCity TEXT\", \"ShipRegion TEXT\", \"ShipPostalCode TEXT\", \"ShipCountry TEXT\"], \"Products\": [\"ProductID INTEGER PK\", \"ProductName TEXT\", \"SupplierID INTEGER FK->Suppliers.SupplierID\", \"CategoryID INTEGER FK->Categories.CategoryID\", \"QuantityPerUnit TEXT\", \"UnitPrice NUMERIC\", \"UnitsInStock INTEGER\", \"UnitsOnOrder INTEGER\", \"ReorderLevel INTEGER\", \"Discontinued TEXT\"], \"Regions\": [\"RegionID INTEGER PK\", \"RegionDescription TEXT\"], \"Shippers\": [\"ShipperID INTEGER PK\", \"CompanyName TEXT\", \"Phone TEXT\"], \"Suppliers\": [\"SupplierID INTEGER PK\", \"CompanyName TEXT\", \"ContactName TEXT\", \"ContactTitle TEXT\", \"Address TEXT\", \"City TEXT\", \"Region TEXT\", \"PostalCode TEXT\", \"Country TEXT\", \"Phone TEXT\", \"Fax TEXT\", \"HomePage TEXT\"], \"Territories\": [\"TerritoryID TEXT PK\", \"TerritoryDescription TEXT\", \"RegionID INTEGER FK->Regions.RegionID\"]}}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT MIN(OrderDate) AS earliest_order, MAX(OrderDate) AS latest_order FROM Orders;"
+     },
+     "result": "{\"sql\": \"SELECT MIN(OrderDate) AS earliest_order, MAX(OrderDate) AS latest_order FROM Orders\", \"columns\": [\"earliest_order\", \"latest_order\"], \"rows\": [[\"2012-07-10 15:40:46\", \"2023-10-28 00:09:48\"]], \"row_count\": 1, \"truncated\": false}"
+    },
+    {
+     "tool": "run_select_query",
+     "arguments": {
+      "sql": "SELECT \n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS \"Q1 2023 Revenue\"\nFROM Orders o\nJOIN \"Order Details\" od ON o.OrderID = od.OrderID\nWHERE o.OrderDate >= '2023-01-01' AND o.OrderDate < '2023-04-01';"
+     },
+     "result": "{\"sql\": \"SELECT \\n    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS \\\"Q1 2023 Revenue\\\"\\nFROM Orders o\\nJOIN \\\"Order Details\\\" od ON o.OrderID = od.OrderID\\nWHERE o.OrderDate >= '2023-01-01' AND o.OrderDate < '2023-04-01'\", \"columns\": [\"Q1 2023 Revenue\"], \"rows\": [[9499658.73]], \"row_count\": 1, \"truncated\": false}"
+    }
+   ],
+   "requests": 4,
+   "stopped_reason": "answer",
+   "error": null,
+   "db_errors": [],
+   "model": "nemotron-ultra-nvidia",
+   "elapsed_sec": 6.41,
+   "progress_error": null
+  }
+ ]
+}
