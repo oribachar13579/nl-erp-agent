@@ -228,3 +228,6 @@ __marimo__/
 
 # Claude Code: personal permission choices (the shared rules are in .claude/settings.json)
 .claude/settings.local.json
+
+# Evaluation: pages for the manual decisions, made from the saved answers
+evaluation/results/review*.html
