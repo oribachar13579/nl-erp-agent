@@ -14,7 +14,7 @@ from evaluation import grade
 from evaluation import run_evaluation as runner
 from evaluation.checker import CORRECT, PROVIDER, WRONG, load_questions
 
-FAST, SLOW = "nemotron-nvidia", "glm-nvidia"
+FIRST, SECOND = runner.MODELS
 
 
 def attempt(answer: str = "ok", reason: str = "answer", error: str | None = None, **more) -> dict:
@@ -91,25 +91,25 @@ def test_cost_is_the_lower_score_and_a_tie_goes_to_the_faster():
 
 
 def test_unfinished_run_is_not_graded(saved):
-    (saved / SLOW / "J8.json").unlink()
+    (saved / SECOND / "J8.json").unlink()
     with pytest.raises(grade.NotReady, match="34 of 35"):
         grade.load_records()
 
 
 def test_answers_of_different_agents_are_not_compared(saved):
-    write(saved, SLOW, "J8", load_questions()["J8"], [attempt()], fingerprint="other")
+    write(saved, SECOND, "J8", load_questions()["J8"], [attempt()], fingerprint="other")
     with pytest.raises(grade.NotReady, match="different versions"):
         grade.load_records()
 
 
 def test_page_does_not_tell_the_model_or_its_speed(saved):
     page = grade.write_review().read_text(encoding="utf-8").lower()
-    for word in ("glm", "nemotron", "nvidia", "elapsed", "requests", "started_at"):
+    for word in ("nemotron", "ultra", "nvidia", "elapsed", "requests", "started_at"):
         assert word not in page
 
 
 def test_page_is_safe_from_text_in_an_answer(saved):
-    write(saved, FAST, "C1", load_questions()["C1"], [attempt("</script><script>bad()</script>")])
+    write(saved, FIRST, "C1", load_questions()["C1"], [attempt("</script><script>bad()</script>")])
     assert "</script><script>bad" not in grade.write_review().read_text(encoding="utf-8")
 
 
@@ -124,19 +124,19 @@ def test_no_result_before_every_decision_has_a_reason(saved):
 
 def test_summary_counts_by_group_and_marks_provider_failures(saved):
     failed = attempt(reason="error", error="APITimeoutError")
-    write(saved, SLOW, "C1", load_questions()["C1"], [failed, failed])
+    write(saved, SECOND, "C1", load_questions()["C1"], [failed, failed])
     decide_all(saved)
     grade.write_summary()
     data = json.loads((saved / "summary.json").read_text(encoding="utf-8"))
-    glm, nemotron = data["models"][SLOW], data["models"][FAST]
-    assert data["verdicts"][SLOW]["C1"] == PROVIDER and glm["provider_failures"] == ["C1"]
-    assert "C1" not in glm["wrong"]
-    assert glm["groups"]["no_answer"] == [7, 8] and nemotron["groups"]["no_answer"] == [8, 8]
-    assert glm["correct"] == nemotron["correct"] - 1  # a provider failure counts as a failure
-    assert glm["requests_total"] == nemotron["requests_total"] + 4  # both tries are in the budget
+    second, first = data["models"][SECOND], data["models"][FIRST]
+    assert data["verdicts"][SECOND]["C1"] == PROVIDER and second["provider_failures"] == ["C1"]
+    assert "C1" not in second["wrong"]
+    assert second["groups"]["no_answer"] == [7, 8] and first["groups"]["no_answer"] == [8, 8]
+    assert second["correct"] == first["correct"] - 1  # a provider failure counts as a failure
+    assert second["requests_total"] == first["requests_total"] + 4  # both tries are in the budget
 
 
 def test_a_manual_decision_does_not_change_an_automatic_verdict(saved):
     decide_all(saved)
     found = grade.verdicts(grade.load_records(), grade.load_decisions())
-    assert found[FAST]["R5"] == WRONG  # "answer R5" holds no expected value
+    assert found[FIRST]["R5"] == WRONG  # "answer R5" holds no expected value

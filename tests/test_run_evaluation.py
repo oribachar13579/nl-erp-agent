@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent.agent import AgentResult
+from agent.agent import Agent, AgentResult, load_config
 from evaluation import run_evaluation as runner
 from evaluation.checker import load_questions
 
@@ -45,14 +45,14 @@ def results(tmp_path, monkeypatch):
     return tmp_path
 
 
-def run(agent: FakeAgent, model: str = "glm-nvidia") -> list:
+def run(agent: FakeAgent, model: str = "nemotron-nvidia") -> list:
     """Run without waiting; return the waits that were asked for."""
     waits = []
     runner.run(model, agent, waits.append)
     return waits
 
 
-def attempts(results, question_id: str = "J8", model: str = "glm-nvidia") -> list:
+def attempts(results, question_id: str = "J8", model: str = "nemotron-nvidia") -> list:
     return runner.load(results / model / f"{question_id}.json")["attempts"]
 
 
@@ -60,12 +60,12 @@ def test_every_question_is_asked_once_in_a_new_conversation(results):
     agent = FakeAgent()
     assert run(agent) == []
     assert agent.calls == [((q["question"],), {}) for q in load_questions().values()]  # no history
-    assert len(list(results.glob("glm-nvidia/*.json"))) == 35
+    assert len(list(results.glob("nemotron-nvidia/*.json"))) == 35
 
 
 def test_everything_is_saved(results):
     run(FakeAgent())
-    record = runner.load(results / "glm-nvidia" / "J8.json")
+    record = runner.load(results / "nemotron-nvidia" / "J8.json")
     assert record["git_commit"] == "abc1234" and record["model"] == "fake/model"
     attempt = record["attempts"][0]
     assert (attempt["answer"], attempt["requests"], attempt["elapsed_sec"]) == ("ok", 3, 1.5)
@@ -119,7 +119,7 @@ def test_a_changed_agent_stops_the_run_of_the_other_model(results, monkeypatch):
     run(FakeAgent())
     monkeypatch.setattr(runner, "fingerprint", lambda: "different")
     with pytest.raises(runner.RunStopped, match="different agent"):
-        run(FakeAgent(), "nemotron-nvidia")
+        run(FakeAgent(), "nemotron-ultra-nvidia")
 
 
 def test_fingerprint_changes_with_the_config(tmp_path, monkeypatch):
@@ -132,6 +132,18 @@ def test_fingerprint_changes_with_the_config(tmp_path, monkeypatch):
     assert runner.fingerprint() == before
     (tmp_path / "config.toml").write_bytes(b"two\n")
     assert runner.fingerprint() != before
+
+
+def test_both_models_get_the_same_settings():
+    first, second = (Agent(model, runner.evaluation_config()) for model in runner.MODELS)
+    assert first.model != second.model
+    for name in ("provider", "max_steps", "max_retries", "retry_wait", "temperature"):
+        assert getattr(first, name) == getattr(second, name)
+
+
+def test_the_added_model_is_not_written_to_the_settings_file():
+    assert set(runner.evaluation_config()["models"]) - set(load_config()["models"]) <= set(runner.ADDED_MODELS)
+    assert runner.evaluation_config()["agent"] == load_config()["agent"]
 
 
 def test_uncommitted_change_in_the_agent_stops_the_run(monkeypatch):

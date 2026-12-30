@@ -1,8 +1,8 @@
 """Ask one model all 35 evaluation questions and save everything it answered.
 
 Usage (from the project folder):
-    python evaluation/run_evaluation.py glm-nvidia
     python evaluation/run_evaluation.py nemotron-nvidia
+    python evaluation/run_evaluation.py nemotron-ultra-nvidia
 
 Every question is a new conversation. The result is saved after each question, one file per
 question in evaluation/results/<model>/. To continue a run that stopped, run the same command
@@ -26,13 +26,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent.agent import Agent  # noqa: E402
+from agent.agent import Agent, load_config  # noqa: E402
 from evaluation.checker import PROVIDER, check, load_questions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = ROOT / "evaluation" / "results"
 
-MODELS = ("glm-nvidia", "nemotron-nvidia")  # the two models we compare
+MODELS = ("nemotron-nvidia", "nemotron-ultra-nvidia")  # the two models we compare
+
+# Replaced glm-nvidia on 2026-12-30, because GLM did not respond (docs/model-candidates.md).
+# It is added here and not in config.toml, so the settings file is the same for both runs.
+ADDED_MODELS = {
+    "nemotron-ultra-nvidia": {"label": "Nemotron 3 Ultra (NVIDIA)", "provider": "nvidia",
+                              "model": "nvidia/nemotron-3-ultra-550b-a55b"},
+}
 MAX_ATTEMPTS = 2      # when the provider fails: one more try, the same for both models
 RETRY_PAUSE_SEC = 60  # provider limits are per minute, so wait one minute before the second try
 
@@ -141,11 +148,18 @@ def ask_until_done(agent: Agent, record: dict, path: Path, sleep: Callable = tim
 
 # ---------- the whole run ----------
 
+def evaluation_config() -> dict:
+    """config.toml, plus the model that was added for the comparison."""
+    config = load_config()
+    config["models"] = config["models"] | ADDED_MODELS
+    return config
+
+
 def run(model_key: str, agent: Agent | None = None, sleep: Callable = time.sleep) -> None:
     """Ask every question that is not done yet."""
     commit, current = git_commit(), fingerprint()
     check_same_agent(current)
-    agent = agent or Agent(model_key)
+    agent = agent or Agent(model_key, evaluation_config())
     questions = load_questions()
     print(f"Model: {model_key} ({agent.model}) | git {commit} | agent {current}")
 
