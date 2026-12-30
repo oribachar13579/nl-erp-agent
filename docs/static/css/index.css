@@ -1,0 +1,231 @@
+/* Based on index.css from the Academic Project Page Template
+   (https://github.com/eliahuhorwitz/Academic-project-page-template), CC BY-SA 4.0.
+   Unused rules were removed; the placeholder, tool and note styles were added. */
+
+:root {
+  --primary-color: #2563eb;
+  --primary-hover: #1d4ed8;
+  --text-primary: #1e293b;
+  --text-secondary: #475569;
+  --background-primary: #ffffff;
+  --background-secondary: #f8fafc;
+  --background-accent: #f1f5f9;
+  --border-color: #e2e8f0;
+  --border-strong: #94a3b8;
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --border-radius: 12px;
+}
+
+/* The page has one light design, also when the device is in dark mode. */
+html {
+  color-scheme: light;
+  background-color: var(--background-primary);
+}
+
+body {
+  font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+
+/* Title and authors */
+.hero-body {
+  padding: 4rem 1.5rem;
+}
+
+.publication-title {
+  font-weight: 800 !important;
+  color: var(--text-primary) !important;
+  line-height: 1.1 !important;
+  margin-bottom: 1.5rem !important;
+  text-wrap: balance;
+}
+
+.publication-authors {
+  font-weight: 500;
+  margin-bottom: 2rem;
+}
+
+/* Buttons */
+.publication-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.button {
+  border-radius: var(--border-radius) !important;
+  font-weight: 600 !important;
+}
+
+.button .icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.button.is-dark {
+  background: var(--text-primary) !important;
+  border: 2px solid var(--text-primary) !important;
+  color: #ffffff !important;
+  box-shadow: var(--shadow-md);
+}
+
+.button.is-dark:hover {
+  background: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
+}
+
+.button.is-pending,
+.button.is-pending:hover {
+  background: var(--background-primary) !important;
+  border: 2px dashed var(--border-strong) !important;
+  color: var(--text-secondary) !important;
+  cursor: default;
+}
+
+.soon-label {
+  margin-left: 0.6rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  background: var(--background-accent);
+  font-size: 0.8rem;
+}
+
+a:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 3px;
+}
+
+/* Sections */
+.section {
+  padding: 3.5rem 1.5rem;
+}
+
+.hero.is-light {
+  background: var(--background-secondary);
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.title.is-3 {
+  font-weight: 700 !important;
+  color: var(--text-primary) !important;
+  margin-bottom: 1.25rem !important;
+}
+
+.body-text {
+  font-size: 1.1rem;
+  line-height: 1.75;
+  color: var(--text-secondary);
+}
+
+code {
+  background: var(--background-accent) !important;
+  color: var(--text-primary) !important;
+  font-family: 'SF Mono', Monaco, 'Cascadia Code', Consolas, 'Roboto Mono', monospace !important;
+  border-radius: 4px;
+}
+
+/* Places kept for the video and the chart */
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--border-radius);
+  background: var(--background-secondary);
+  color: var(--text-secondary);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.placeholder-video {
+  aspect-ratio: 16 / 9;
+}
+
+.placeholder-chart {
+  aspect-ratio: 2 / 1;
+}
+
+/* The three tools */
+.tools {
+  margin-top: 1.25rem;
+  margin-bottom: 1.25rem !important;
+}
+
+.tool {
+  height: 100%;
+  padding: 1.25rem;
+  background: var(--background-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+}
+
+.tool h3 {
+  margin-bottom: 0.6rem;
+  font-weight: 700;
+}
+
+.tool h3 code {
+  padding: 0.2rem 0.45rem;
+  font-size: 1rem;
+}
+
+.tool p {
+  color: var(--text-secondary);
+}
+
+/* Note about the demo */
+.demo-note-section {
+  padding-top: 0;
+}
+
+.demo-note {
+  padding: 1rem 1.25rem;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--border-radius);
+  background: #eff6ff;
+}
+
+/* Footer */
+.footer {
+  background: var(--background-secondary);
+  border-top: 1px solid var(--border-color);
+  padding: 2.5rem 1.5rem;
+}
+
+.footer .content {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.footer a {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+
+@media screen and (max-width: 768px) {
+  .hero-body {
+    padding: 3rem 1.5rem;
+  }
+
+  .section {
+    padding: 2.5rem 1.5rem;
+  }
+
+  .demo-note-section {
+    padding-top: 0;
+  }
+
+  .publication-title {
+    font-size: 2.25rem !important;
+  }
+}
+
+@media screen and (max-width: 480px) {
+  .publication-links .button {
+    width: 100%;
+  }
+}
