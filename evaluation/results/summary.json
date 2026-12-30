@@ -1,0 +1,166 @@
+{
+ "models": {
+  "nemotron-nvidia": {
+   "correct": 24,
+   "total": 35,
+   "wilson": [
+    0.5201992812074803,
+    0.8144934194021753
+   ],
+   "groups": {
+    "regular": [
+     10,
+     18
+    ],
+    "edge": [
+     7,
+     9
+    ],
+    "no_answer": [
+     7,
+     8
+    ]
+   },
+   "provider_failures": [],
+   "wrong": [
+    "E2",
+    "S4",
+    "S1",
+    "N3",
+    "M1",
+    "N1",
+    "M2",
+    "M5",
+    "M6",
+    "A1",
+    "C2"
+   ],
+   "median_seconds": 30.0,
+   "requests_per_question": 3.89,
+   "requests_total": 136,
+   "scores": {
+    "reliability": 3,
+    "cost": 3,
+    "integration": 5
+   },
+   "weighted": 3.2
+  },
+  "nemotron-ultra-nvidia": {
+   "correct": 30,
+   "total": 35,
+   "wilson": [
+    0.7062411969132573,
+    0.9373986119514649
+   ],
+   "groups": {
+    "regular": [
+     15,
+     18
+    ],
+    "edge": [
+     7,
+     9
+    ],
+    "no_answer": [
+     8,
+     8
+    ]
+   },
+   "provider_failures": [],
+   "wrong": [
+    "J8",
+    "S4",
+    "J7",
+    "N2",
+    "A1"
+   ],
+   "median_seconds": 5.1,
+   "requests_per_question": 3.26,
+   "requests_total": 114,
+   "scores": {
+    "reliability": 3,
+    "cost": 5,
+    "integration": 5
+   },
+   "weighted": 3.6
+  }
+ },
+ "intervals_overlap": true,
+ "chosen": "nemotron-ultra-nvidia",
+ "verdicts": {
+  "nemotron-nvidia": {
+   "J8": "correct",
+   "S5": "correct",
+   "S6": "correct",
+   "E1": "correct",
+   "E2": "wrong",
+   "S4": "wrong",
+   "J7": "correct",
+   "R2": "correct",
+   "R5": "correct",
+   "R6": "correct",
+   "R4": "correct",
+   "J3": "correct",
+   "R1": "correct",
+   "S1": "wrong",
+   "N3": "wrong",
+   "M1": "wrong",
+   "N1": "wrong",
+   "M2": "wrong",
+   "M3": "correct",
+   "N2": "correct",
+   "M4": "correct",
+   "M5": "wrong",
+   "M6": "wrong",
+   "A1": "wrong",
+   "A2": "correct",
+   "A3": "correct",
+   "A4": "correct",
+   "C1": "correct",
+   "C2": "wrong",
+   "C3": "correct",
+   "C4": "correct",
+   "W1": "correct",
+   "W2": "correct",
+   "W3": "correct",
+   "W4": "correct"
+  },
+  "nemotron-ultra-nvidia": {
+   "J8": "wrong",
+   "S5": "correct",
+   "S6": "correct",
+   "E1": "correct",
+   "E2": "correct",
+   "S4": "wrong",
+   "J7": "wrong",
+   "R2": "correct",
+   "R5": "correct",
+   "R6": "correct",
+   "R4": "correct",
+   "J3": "correct",
+   "R1": "correct",
+   "S1": "correct",
+   "N3": "correct",
+   "M1": "correct",
+   "N1": "correct",
+   "M2": "correct",
+   "M3": "correct",
+   "N2": "wrong",
+   "M4": "correct",
+   "M5": "correct",
+   "M6": "correct",
+   "A1": "wrong",
+   "A2": "correct",
+   "A3": "correct",
+   "A4": "correct",
+   "C1": "correct",
+   "C2": "correct",
+   "C3": "correct",
+   "C4": "correct",
+   "W1": "correct",
+   "W2": "correct",
+   "W3": "correct",
+   "W4": "correct"
+  }
+ }
+}
