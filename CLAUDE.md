@@ -39,6 +39,7 @@ no server besides Streamlit. Course final project (Vibe Coding).
 - agent/tools.py: exactly 3 tools: list_tables, describe_table, run_select_query.
 - list_tables also returns the columns, types and keys of every table; describe_table adds sample rows and the row count.
 - config.toml: models, providers, max_steps, timeouts.
+- .streamlit/config.toml: the Streamlit theme (colors for light and dark, heading sizes). Not the agent's config.
 - data/northwind.db: the database (read-only).
 - docs/spec.md: the specification (what the app must do). docs/: use case, data notes, model candidates.
 - tests/: pytest tests. scripts/: helper scripts.

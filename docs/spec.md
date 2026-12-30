@@ -8,11 +8,24 @@ A sales/operations manager who does not know SQL asks business questions in plai
 language and gets a correct answer from the Northwind database, without waiting for an analyst.
 
 ## 2. Interface
-- Streamlit web app: a chat box and example buttons.
-- Sidebar: model selector (models from `config.toml`), "New chat", list of tables, read-only note.
-- Each answer shows: a short text answer (1-3 sentences, in the language of the question),
-  the result table (up to 50 rows) with a CSV download, the SQL that ran,
-  the agent steps, and the model, number of model requests and time.
+- Streamlit web app: a chat box and example cards, in a centered page.
+- Colors for light and dark mode are in `.streamlit/config.toml`; the app follows the setting of the device.
+  Contrast (WCAG 2.2 AA): text at least 4.5, frames of inputs and buttons at least 3. No filled (primary) buttons.
+- Opening screen (only while the chat is empty): "What would you like to know about your sales?", the chat box,
+  four example cards with the full question visible, "Please do not enter personal information." and a note
+  that the first load can take up to a minute. It disappears as soon as a question is sent, also while loading,
+  and "New chat" brings it back. In a chat, the chat box is at the bottom of the page.
+- Sidebar: "New chat", model selector (models from `config.toml`), a short description of 5 main tables,
+  all tables in a closed area ("Show all 13 tables"), a read-only note and the dates of the data.
+- Each answer shows, from top to bottom: a short text answer (1-3 sentences, in the language of the question),
+  the result table (up to 50 rows), "Download CSV", "SQL that ran" (closed), the agent steps (closed),
+  and one small line with the model, number of model requests and time.
+- Numbers in the result table: a thousands comma in every number column, except:
+  an ID column (ID as a word, such as OrderID, order_id or Order ID, not "Paid"; or the Hebrew "מזהה"),
+  and a year column (the name contains Year or "שנה", and every value is a whole number from 1900 to 2100).
+  At most 2 digits after the point.
+  An empty value is an empty cell. Text columns are shown as they are. The CSV keeps the full values.
+- Hebrew text is shown right-to-left in the chat and while typing. A dollar sign is always shown as text.
 
 ## 3. Data
 - Northwind SQLite database, `data/northwind.db`, opened read-only.
@@ -24,6 +37,16 @@ language and gets a correct answer from the Northwind database, without waiting 
 - The database cannot answer (for example profit): say which information is missing. Never guess numbers.
 - Request to add, change or delete data: refuse.
 - Errors: rate limit and step limit are shown as a warning; other errors as an error message. The user never sees a traceback.
+- "Try again" is shown under the last message after a rate limit or another error, not after the step limit
+  (the same question would stop again). It asks the same question with the model that is selected now,
+  and the new answer replaces the failed one.
+- After a failed answer no result table and no CSV are shown, because a partial result is not the answer.
+  The SQL and the agent steps are still shown.
+- If the user changes something (for example the model) while the agent is working, the question stops and the chat shows
+  "This question was stopped before it was answered." with "Try again". "Download CSV" does not stop a question.
+- If the query returned no rows: "No matching rows were found.", without a table or CSV; the SQL is still shown.
+- If there are more than 50 rows: "Showing the first 50 rows only." and "The CSV file has the same 50 rows."
+- A question of only spaces is not sent.
 - Chat history sent to the model: at most 6 earlier messages, starting with a user message.
   A question whose answer failed is left out together with its answer.
 - Every failed answer is written to the app log (reason, model, number of requests, technical error). The log never contains API keys or the user's question, neither the current one nor one from the history.
