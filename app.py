@@ -6,14 +6,18 @@ Run locally:  streamlit run app.py
 import itertools
 import json
 import logging
+import math
 import os
+import re
 import threading
 import tomllib
 import traceback
 from collections.abc import Callable
+from functools import partial
 
 import pandas as pd
 import streamlit as st
+from pandas.io.formats.style import Styler
 from streamlit.errors import StreamlitDataframeConversionError, StreamlitSecretNotFoundError
 
 LOGGER_NAME = "northwind.app"  # one named logger for the whole app (CLAUDE.md rule)
@@ -89,6 +93,7 @@ from agent.agent import (  # noqa: E402
 from agent.tools import list_tables  # noqa: E402
 
 HISTORY_LIMIT = 6  # how many earlier chat messages are sent to the model
+AVATARS = {"user": ":material/person:", "assistant": ":material/smart_toy:"}
 TABLE_ERROR = "The result table could not be displayed."  # shown instead of a table that fails to draw
 
 EXAMPLES = [
@@ -97,21 +102,67 @@ EXAMPLES = [
     ("Best-selling category", "Which product category sold the most?"),
     ("Profit per product?", "What is the profit margin for each product?"),
 ]
+CARDS_PER_ROW = 2  # two cards side by side leave room for the full question; phones show one
+
+# What the main tables hold, in simple words. The other tables are only listed by name.
+TABLE_HINTS = {
+    "Orders": "Who ordered, when, and when it shipped",
+    "Order Details": "Products, quantities, prices, discounts",
+    "Products": "Stock, reorder level, category, supplier",
+    "Customers": "Company, contact, city, country",
+    "Employees": "Who handled each order",
+}
+
+RETRY_STATUSES = {"rate_limit", "error"}  # not max_steps: the same question would stop again
+MAX_DECIMALS = 2  # digits after the point in the table; the CSV keeps the full value
+
+# Column names whose numbers are labels, not amounts, so they get no thousands comma.
+# The Hebrew words are here because the model may name the columns in the user's language.
+YEAR_NAME = re.compile(r"year|שנה", re.IGNORECASE)
+FIRST_YEAR, LAST_YEAR = 1900, 2100  # other values in "Revenue last year" are amounts, not years
+# "ID" as a word: ID, order_id, Order IDs, or at the end of OrderID. Not "Paid" or "UNPAID".
+ID_NAME = re.compile(r"(?<![A-Za-z])ids?(?![A-Za-z])|(?-i:(?<=[a-z])I[Dd]s?(?![a-z]))|מזהה",
+                     re.IGNORECASE)
+UNESCAPED_DOLLAR = re.compile(r"(?<!\\)\$")  # a $ that markdown could read as a formula mark
 
 
 # ---------- page setup ----------
 
-st.set_page_config(page_title="Northwind Data Assistant", page_icon="📊", layout="wide")
+SIDEBAR_WIDTH_PX = 340  # a little wider than the default (300), so long model names are not cut
 
-# Answers in Hebrew (or any right-to-left language) are shown right-to-left automatically.
+st.set_page_config(page_title="Northwind Data Assistant", page_icon="📊", layout="centered",
+                   initial_sidebar_state=SIDEBAR_WIDTH_PX)
+
+# 1. Hebrew (or any right-to-left language) is shown right-to-left automatically, in the chat
+#    and while typing.
+# 2. Small notes: the default opacity (0.6) gives a contrast below 4.5.
+# 3. Example cards: the whole card is clickable (the button's ::after covers it) and shows the
+#    keyboard focus. Without this CSS the cards still work: the button is just smaller.
 st.markdown(
     """
     <style>
     [data-testid="stChatMessage"] p,
-    [data-testid="stChatMessage"] li {
+    [data-testid="stChatMessage"] li,
+    [data-testid="stChatInput"] textarea {
         unicode-bidi: plaintext;
         text-align: start;
     }
+    [data-testid="stCaptionContainer"] { opacity: 0.9; }
+    [class*="st-key-card_"] { position: relative; }
+    [class*="st-key-card_"]:hover { border-color: currentColor; }
+    [class*="st-key-card_"]:has(button:focus-visible) { outline: 2px solid currentColor; }
+    [class*="st-key-card_"] button {
+        border: none;
+        background: none;
+        padding: 0;
+        min-height: 0;
+        justify-content: flex-start;
+        text-align: start;
+        position: static;
+    }
+    [class*="st-key-card_"] [data-testid="stElementContainer"]:has(button) { position: static; }
+    [class*="st-key-card_"] button p { font-weight: 600; }
+    [class*="st-key-card_"] button::after { content: ""; position: absolute; inset: 0; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -120,12 +171,12 @@ st.markdown(
 
 # ---------- cached data ----------
 
-@st.cache_data
+@st.cache_data(show_spinner=False)  # its text is a function name, not for the user
 def get_models() -> dict:
     return available_models()
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)  # its text is a function name, not for the user
 def get_default_model() -> str:
     default = config_table(load_config(), "agent")["default_model"]  # read even with MODEL_NAME
     return os.getenv("MODEL_NAME") or default
@@ -135,7 +186,7 @@ class TablesUnavailable(Exception):
     """list_tables returned an error. Raised, not returned, so st.cache_data does not keep it."""
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)  # its text is a function name, not for the user
 def get_tables() -> list[str]:
     """Return the table names for the sidebar (list_tables also returns columns, not shown here)."""
     data = json.loads(list_tables())
@@ -198,6 +249,83 @@ def build_history(messages: list, limit: int = HISTORY_LIMIT) -> list:
     return history
 
 
+def plain_dollars(text: str) -> str:
+    """Escape $ so that markdown shows it as a dollar sign, not as the start of a formula."""
+    return UNESCAPED_DOLLAR.sub(r"\\$", text)
+
+
+def count_text(count: int, noun: str) -> str:
+    """A count with its noun: '1 step', '2 steps'."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def format_number(value: float, thousands: bool = True) -> str:
+    """A number as shown in the table: '9,240,180.4', or '10248' without thousands commas."""
+    if pd.isna(value):
+        return ""
+    if math.isinf(value):  # SQLite can return infinity, and int() fails on it
+        return str(value)
+    if value == int(value):  # whole numbers directly, so big ones lose no digits
+        return f"{int(value):,}" if thousands else str(int(value))
+    text = f"{value:,.{MAX_DECIMALS}f}" if thousands else f"{value:.{MAX_DECIMALS}f}"
+    text = text.rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
+
+
+def is_label_column(name: str, values: pd.Series) -> bool:
+    """True for a column of IDs or years: its numbers are names, not amounts."""
+    if ID_NAME.search(name):
+        return True
+    known = values.dropna()
+    return bool(YEAR_NAME.search(name)
+                and known.between(FIRST_YEAR, LAST_YEAR).all() and (known % 1 == 0).all())
+
+
+def format_table(df: pd.DataFrame) -> Styler:
+    """The table with readable numbers. Only the display changes: sorting still uses the values."""
+    formats = {
+        column: partial(format_number, thousands=not is_label_column(str(column), df[column]))
+        for column in df.select_dtypes("number")
+    }
+    return df.style.format(formats, na_rep="")
+
+
+def chat_message(role: str):
+    """A chat message box with the icon of this role."""
+    return st.chat_message(role, avatar=AVATARS[role])
+
+
+def ask_question(question: str) -> None:
+    """Button callback: ask this question in the next run."""
+    st.session_state.next_question = question
+
+
+def ask_typed_question(key: str) -> None:
+    """Chat box callback: ask the text that was typed in the box with this key."""
+    text = st.session_state[key]
+    if text.strip():  # only spaces: nothing to ask, so no model request is wasted
+        ask_question(text)
+
+
+def show_chat_box(key: str) -> None:
+    """The box for typing a question."""
+    st.chat_input("Ask a question about the data...", key=key,
+                  on_submit=ask_typed_question, args=(key,))
+
+
+def ask_last_again() -> None:
+    """Button callback: remove the last question (and its failed answer) and ask it again."""
+    messages = st.session_state.messages
+    if messages[-1]["role"] == "assistant":
+        messages.pop()
+    ask_question(messages.pop()["content"])
+
+
+def show_try_again() -> None:
+    """The button that asks the last question again, with the model that is selected now."""
+    st.button("Try again", key="try_again", on_click=ask_last_again)
+
+
 def show_value(value, expanded: bool):
     if isinstance(value, (dict, list)):
         st.json(value, expanded=expanded)
@@ -244,43 +372,59 @@ def run_agent(question: str, history: list, model_key: str,
     }
 
 
-def show_answer(msg: dict, index: int):
+def show_table(data: dict, index: int) -> None:
+    """Draw the result table with its notes and the CSV download."""
+    if not data["rows"]:
+        st.caption("No matching rows were found.")
+        return
+    df = pd.DataFrame(data["rows"], columns=unique_columns(data["columns"]))
+    try:
+        st.dataframe(format_table(df), hide_index=True, placeholder="")
+    except StreamlitDataframeConversionError as e:  # e.g. an integer too big for the table
+        # Type only: the message can quote the data. Drawn again on every rerun, so log once.
+        log_once(logging.WARNING, f"Could not draw the result table: {type(e).__name__}")
+        st.warning(TABLE_ERROR)
+    if data.get("truncated"):
+        st.caption("Showing the first 50 rows only.")
+        st.caption("The CSV file has the same 50 rows.")
+    st.download_button(
+        "Download CSV",
+        data=df.to_csv(index=False).encode("utf-8-sig"),  # utf-8-sig: opens well in Excel
+        file_name="northwind_result.csv",
+        mime="text/csv",
+        key=f"csv_{index}",
+        on_click="ignore",  # no rerun: it would stop a question that is still running
+    )
+
+
+def show_answer(msg: dict, index: int, is_last: bool):
     """Draw one assistant message: text, result table, SQL, agent steps."""
     status = msg["status"]
+    text = plain_dollars(msg["content"])
     if status == "answer":
-        st.markdown(msg["content"])
+        st.markdown(text)
     elif status == "rate_limit":
-        st.warning(msg["content"], icon="⏳")
+        st.warning(text, icon="⏳")
     elif status == "max_steps":
-        st.warning(msg["content"])
+        st.warning(text)
     else:
-        st.error(msg["content"])
+        st.error(text)
+    if status in RETRY_STATUSES:
+        try_again_place = st.empty()  # always there, so no old button stays while loading
+        if is_last:
+            with try_again_place:
+                show_try_again()
 
     data = last_query_result(msg["steps"])
-    if data and data["rows"]:
-        df = pd.DataFrame(data["rows"], columns=unique_columns(data["columns"]))
-        try:
-            st.dataframe(df, hide_index=True)
-        except StreamlitDataframeConversionError as e:  # e.g. an integer too big for the table
-            # Type only: the message can quote the data. Drawn again on every rerun, so log once.
-            log_once(logging.WARNING, f"Could not draw the result table: {type(e).__name__}")
-            st.warning(TABLE_ERROR)
-        if data.get("truncated"):
-            st.caption("Showing the first 50 rows only.")
-        st.download_button(
-            "Download CSV",
-            data=df.to_csv(index=False).encode("utf-8-sig"),  # utf-8-sig: opens well in Excel
-            file_name="northwind_result.csv",
-            mime="text/csv",
-            key=f"csv_{index}",
-        )
+    if data and status == "answer":  # after a failure the last table is not the answer
+        show_table(data, index)
 
     if data:
         with st.expander("SQL that ran"):
             st.code(data["sql"], language="sql")
 
     if msg["steps"]:
-        with st.expander(f"How the agent found the answer ({len(msg['steps'])} steps)"):
+        with st.expander(f"How the agent found the answer ({count_text(len(msg['steps']), 'step')})"):
             for n, step in enumerate(msg["steps"], start=1):
                 st.markdown(f"**Step {n}: `{step['tool']}`**")
                 st.caption("Input")
@@ -289,7 +433,7 @@ def show_answer(msg: dict, index: int):
                 show_value(parse_json(step["result"]), expanded=False)
 
     label = get_models().get(msg["model"], msg["model"])
-    st.caption(f"{label} · {msg['requests']} model requests · {msg['elapsed']} s")
+    st.caption(f"{label} · {count_text(msg['requests'], 'model request')} · {msg['elapsed']} s")
 
 
 # ---------- state ----------
@@ -314,7 +458,9 @@ except CONFIG_ERRORS as e:
 # ---------- sidebar ----------
 
 with st.sidebar:
-    st.header("Settings")
+    if st.button("New chat", width="stretch"):
+        st.session_state.messages = []
+        st.rerun()
 
     keys = list(models)
     model_key = st.selectbox(
@@ -325,12 +471,7 @@ with st.sidebar:
         help="All models get the same tools and instructions. Only the model changes.",
     )
 
-    if st.button("New chat"):
-        st.session_state.messages = []
-        st.rerun()
-
-    st.divider()
-    st.subheader("Tables you can ask about")
+    st.subheader("What you can ask about")
     try:
         tables = get_tables()
     except TablesUnavailable:
@@ -339,57 +480,94 @@ with st.sidebar:
                  f"database error={database_error_type() or 'none (the database opens)'}")
         tables = []
     if tables:
-        st.markdown("\n".join(f"- {t}" for t in tables))
+        for table, hint in TABLE_HINTS.items():
+            if table in tables:
+                st.markdown(f"**{table}**  \n{hint}")
+        with st.expander(f"Show all {len(tables)} tables"):
+            st.markdown("\n".join(f"- {t}" for t in tables))
     else:
         st.warning("Could not load the table list.")
 
-    st.divider()
     st.caption("Read-only: the assistant can look at the data, but it can never change it.")
     st.caption("Data: the Northwind sample database (orders from July 2012 to October 2023).")
 
 
 # ---------- main area ----------
 
-st.title("📊 Northwind Data Assistant")
-st.caption(
-    "Ask a question about sales in plain words. The assistant writes the SQL, "
-    "runs it, and shows you the result. "
-    "If the app was asleep, the first load can take up to a minute."
-)
+def show_opening_screen() -> None:
+    """What a new user sees: what the app does, example questions and two notes."""
+    st.header("What would you like to know about your sales?")
+    st.write("Ask in plain words, in English or Hebrew. The assistant writes the SQL, "
+             "runs it, and shows you the result.")
+    with st.container():  # inside a container the box stays here, not at the bottom of the page
+        show_chat_box("first_question")
+    st.subheader("Try one of these")
+    for first in range(0, len(EXAMPLES), CARDS_PER_ROW):
+        columns = st.columns(CARDS_PER_ROW)
+        row = EXAMPLES[first:first + CARDS_PER_ROW]
+        for n, (label, question_text) in enumerate(row):
+            # The key becomes the CSS class st-key-card_..., used in the page setup above.
+            with columns[n].container(border=True, height="stretch", gap="xsmall",
+                                      key=f"card_{first + n}"):
+                st.button(label, on_click=ask_question, args=(question_text,))
+                st.write(question_text)
+    st.caption("Please do not enter personal information.")
+    st.caption("If the app was asleep, the first load can take up to a minute.")
 
-st.write("**Try a question:**")
-clicked = None
-for col, (label, question_text) in zip(st.columns(len(EXAMPLES)), EXAMPLES, strict=True):
-    if col.button(label, help=question_text):
-        clicked = question_text
 
+st.title("Northwind Data Assistant")
+
+# Set by the callbacks of the chat box, the cards and "Try again". Callbacks run before the page
+# is drawn, so the opening screen and old "Try again" buttons are gone while the agent works.
+question = st.session_state.pop("next_question", None)
+
+# While the agent works, the browser still shows what the last run drew in a place that this run
+# has not used yet. So a part that can disappear has its own st.empty(): it clears the old one.
+opening = st.empty()
+if st.session_state.messages or question:
+    show_chat_box("next_message")  # Streamlit keeps it at the bottom and scrolls the chat down
+else:
+    # A box at the bottom would scroll this page down too, and hide the title on small screens.
+    with opening.container():
+        show_opening_screen()
+
+last_index = len(st.session_state.messages) - 1
 for i, msg in enumerate(st.session_state.messages):
-    with st.chat_message(msg["role"]):
-        if msg["role"] == "user":
-            st.markdown(msg["content"])
-        else:
-            show_answer(msg, i)
-
-question = st.chat_input("Ask a question about the data...") or clicked
+    is_last = i == last_index and not question
+    with chat_message(msg["role"]):
+        if msg["role"] == "assistant":
+            with st.container():  # one box, like `body` below, so a new run can clear it at once
+                show_answer(msg, i, is_last)
+            continue
+        st.markdown(plain_dollars(msg["content"]))
+    # A question without an answer: the user changed something while the agent was working.
+    if i == last_index or st.session_state.messages[i + 1]["role"] == "user":
+        with chat_message("assistant"), st.container():
+            st.warning("This question was stopped before it was answered.")
+            try_again_place = st.empty()
+            if is_last:
+                with try_again_place:
+                    show_try_again()
 
 if question:
     # Earlier messages for context (spec section 4): a failed answer is left out together with its question.
     history = build_history(st.session_state.messages)
 
     st.session_state.messages.append({"role": "user", "content": question})
-    with st.chat_message("user"):
-        st.markdown(question)
+    with chat_message("user"):
+        st.markdown(plain_dollars(question))
 
-    with st.chat_message("assistant"):
-        # One live line, replaced by each progress message (an st.status inside st.empty).
-        progress_line = st.empty()
-        progress_line.status(PROGRESS_THINKING)
+    with chat_message("assistant"):
+        # One place for the live line and then the answer. It starts empty, so after "Try again"
+        # the failed answer that was here is gone while the agent works.
+        body = st.empty()
+        body.status(PROGRESS_THINKING)
 
         def show_progress(text: str) -> None:
             """Replace the live line with the agent's latest progress message."""
-            progress_line.status(text)
+            body.status(text)
 
         reply = run_agent(question, history, model_key, on_progress=show_progress)
-        progress_line.empty()  # gone before the answer is drawn
         st.session_state.messages.append(reply)
-        show_answer(reply, len(st.session_state.messages) - 1)
+        with body.container():  # replaces the live line
+            show_answer(reply, len(st.session_state.messages) - 1, is_last=True)

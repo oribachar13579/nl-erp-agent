@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,6 +26,8 @@ import httpx2
 import pytest
 import streamlit as st
 from openai import APIConnectionError, BadRequestError
+from streamlit.dataframe_util import convert_arrow_bytes_to_pandas_df
+from streamlit.delta_generator import DeltaGenerator
 from streamlit.runtime.secrets import Secrets
 from streamlit.testing.v1 import AppTest
 
@@ -1272,3 +1275,509 @@ def test_progress_a4_progress_error_is_logged_without_the_question(app_module, m
     assert "RuntimeError" in text
     assert PRIVATE_QUESTION not in text
     assert "maria.anders@example.com" not in text
+
+
+# ---------- 23: design (spec section 2; expected-results table approved on 2026-12-30) ----------
+# The row numbers in the comments are the rows of that table.
+
+THEME_PATH = Path(APP_PATH).parent / ".streamlit" / "config.toml"
+OPENING_QUESTION = "What would you like to know about your sales?"
+PRIVACY_NOTE = "Please do not enter personal information."
+FIRST_LOAD_NOTE = "the first load can take up to a minute"
+READ_ONLY_NOTE = "Read-only"
+DATA_DATES_NOTE = "July 2012 to October 2023"
+DESCRIBED_TABLES = ["Orders", "Order Details", "Products", "Customers", "Employees"]
+TABLE_COUNT = 13  # docs/data-notes.md: every table except the internal sqlite_sequence
+TRY_AGAIN = "Try again"
+STOPPED_NOTE = "This question was stopped before it was answered."
+NO_ROWS_NOTE = "No matching rows were found."
+FIRST_50_NOTE = "Showing the first 50 rows only."
+CSV_50_NOTE = "The CSV file has the same 50 rows."
+STEPS_LABEL = "How the agent found the answer"
+MIN_TEXT_CONTRAST = 4.5  # WCAG 2.2 AA, normal text
+MIN_FRAME_CONTRAST = 3.0  # WCAG 2.2 AA, the frame of an input or a button
+
+
+def main_buttons(at: AppTest) -> list[str]:
+    """Labels of the buttons in the main area (the CSV download is a different element)."""
+    return [b.label for b in at.main.button]
+
+
+def click_main(at: AppTest, label: str) -> None:
+    """Click the only main-area button with this label and run the app."""
+    [button] = [b for b in at.main.button if b.label == label]
+    button.click().run()
+
+
+def shows(at: AppTest, text: str) -> bool:
+    """Is this text somewhere on the page?"""
+    return any(text in t for t in all_texts(at))
+
+
+def user_texts(at: AppTest) -> list[str]:
+    """The questions shown in the chat, in order."""
+    return [m.markdown[0].value for m in at.chat_message if m.name == "user"]
+
+
+def table_texts(at: AppTest) -> list[list[str]]:
+    """The cells of the result table as the user sees them (formatted), row by row."""
+    styler = at.dataframe[0].proto.arrow_data.styler
+    return convert_arrow_bytes_to_pandas_df(styler.display_values).values.tolist()
+
+
+# --- rows 1-4: opening screen ---
+
+def test_design_1_opening_screen(fake_agent):
+    fake_agent()
+    at = start_app()
+    assert_no_traceback(at)
+    assert at.title[0].value == TITLE
+    for text in (OPENING_QUESTION, PRIVACY_NOTE, FIRST_LOAD_NOTE):
+        assert shows(at, text), text
+    assert main_buttons(at) == [label for label, _ in EXAMPLES]
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_design_1_only_one_chat_box(fake_agent, asked):
+    # In the opening screen the box is above the cards: at the bottom of the page Streamlit
+    # would scroll down and hide the title on a phone. In a chat it is at the bottom.
+    fake_agent()
+    at = start_app()
+    if asked:
+        ask(at, "First question")
+    assert len(at.chat_input) == 1
+    assert len(at.main.chat_input) == (0 if asked else 1)
+
+
+def test_design_1_question_of_only_spaces_is_not_sent(fake_agent):
+    calls = fake_agent()
+    at = start_app()
+    ask(at, "   ")
+    assert calls == []
+    assert shows(at, OPENING_QUESTION)
+
+
+def test_design_2_full_question_is_visible_without_hovering(fake_agent):
+    fake_agent()
+    at = start_app()
+    for _, question in EXAMPLES:
+        assert shows(at, question), question
+
+
+@pytest.mark.parametrize("how", ["card", "typed"])
+def test_design_3_opening_screen_is_gone_while_loading(monkeypatch, how):
+    install_progress_agent(monkeypatch, [CHECKING], result=None)  # freezes while loading
+    at = start_app()
+    if how == "card":
+        click_main(at, EXAMPLES[0][0])
+    else:
+        ask(at, PROGRESS_QUESTION)
+    assert shows(at, CHECKING)
+    assert main_buttons(at) == []
+    assert not shows(at, OPENING_QUESTION)
+    assert at.title[0].value == TITLE  # the app name stays
+
+
+def test_design_3_card_question_is_shown_in_the_chat(fake_agent):
+    fake_agent()
+    at = start_app()
+    label, question = EXAMPLES[1]
+    click_main(at, label)
+    assert user_texts(at) == [question]
+    assert main_buttons(at) == []
+
+
+def test_design_4_new_chat_brings_the_opening_screen_back(fake_agent):
+    fake_agent()
+    at = start_app()
+    ask(at, "First question")
+    assert main_buttons(at) == []
+    next(b for b in at.sidebar.button if b.label == "New chat").click().run()
+    assert main_buttons(at) == [label for label, _ in EXAMPLES]
+    assert shows(at, OPENING_QUESTION)
+
+
+# --- row 5: theme ---
+
+def luminance(color: str) -> float:
+    """Relative luminance of a #RRGGBB color (WCAG 2.2 definition)."""
+    channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(one: str, two: str) -> float:
+    """Contrast ratio of two colors (WCAG 2.2 definition), from 1 to 21."""
+    low, high = sorted((luminance(one), luminance(two)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_design_5_contrast_helper():
+    assert contrast("#000000", "#FFFFFF") == pytest.approx(21)
+    assert contrast("#777777", "#FFFFFF") == pytest.approx(4.48, abs=0.01)  # a known WCAG example
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_design_5_theme_contrast(mode):
+    theme = tomllib.loads(THEME_PATH.read_text(encoding="utf-8"))["theme"][mode]
+    page, side = theme["backgroundColor"], theme["secondaryBackgroundColor"]
+    for background in (page, side):
+        assert contrast(theme["textColor"], background) >= MIN_TEXT_CONTRAST
+        assert contrast(theme["primaryColor"], background) >= MIN_TEXT_CONTRAST
+        assert contrast(theme["borderColor"], background) >= MIN_FRAME_CONTRAST
+
+
+def test_design_5_warning_contrast():
+    light = tomllib.loads(THEME_PATH.read_text(encoding="utf-8"))["theme"]["light"]
+    assert contrast(light["yellowTextColor"], light["yellowBackgroundColor"]) >= MIN_TEXT_CONTRAST
+
+
+def test_design_5_main_color_is_the_approved_one():
+    theme = tomllib.loads(THEME_PATH.read_text(encoding="utf-8"))["theme"]
+    assert theme["light"]["primaryColor"].upper() == "#0B5A66"
+
+
+def test_design_5_no_filled_buttons(fake_agent):
+    # White text on the dark theme's main color has a contrast of only 1.9.
+    fake_agent(make_result("Busy.", reason="rate_limit"))
+    at = start_app()
+    buttons = list(at.button)
+    ask(at, "Any question")
+    buttons += list(at.button)
+    assert TRY_AGAIN in [b.label for b in buttons]
+    assert all(b.proto.type != "primary" for b in buttons)
+
+
+# --- rows 6-7: sidebar ---
+
+def test_design_6_sidebar(fake_agent):
+    fake_agent()
+    at = start_app()
+    assert [b.label for b in at.sidebar.button] == ["New chat"]
+    assert len(at.sidebar.selectbox) == 1
+    outside = "\n".join(m.value for m in at.sidebar.markdown)
+    for table in DESCRIBED_TABLES:
+        assert f"**{table}**" in outside, table
+    [all_tables] = at.sidebar.expander
+    assert all_tables.label == f"Show all {TABLE_COUNT} tables"
+    assert not all_tables.proto.expanded
+    lines = "\n".join(m.value for m in all_tables.markdown).splitlines()
+    assert len(lines) == TABLE_COUNT
+    notes = [c.value for c in at.sidebar.caption]
+    assert any(READ_ONLY_NOTE in n for n in notes)
+    assert any(DATA_DATES_NOTE in n for n in notes)
+
+
+def test_design_7_missing_database_shows_only_the_warning(fake_agent, missing_db):
+    fake_agent()
+    at = start_app()
+    assert [w.value for w in at.sidebar.warning] == [TABLES_WARNING]
+    assert len(at.sidebar.expander) == 0
+    assert not any(f"**{t}**" in m.value for t in DESCRIBED_TABLES for m in at.sidebar.markdown)
+
+
+# --- row 8: loading ---
+
+def test_design_8_loading_never_shows_function_names(fake_agent, monkeypatch):
+    # st.cache_data shows "Running `get_tables()`." by default while it loads.
+    shown: list[str] = []
+    real_spinner = DeltaGenerator.spinner
+
+    def recording_spinner(self, text, *args, **kwargs):
+        shown.append(text)
+        return real_spinner(self, text, *args, **kwargs)
+
+    monkeypatch.setattr(DeltaGenerator, "spinner", recording_spinner)
+    fake_agent()
+    start_app()
+    assert shown == []
+
+
+# --- rows 9-13: failures, Try again, a stopped question ---
+
+@pytest.mark.parametrize("reason, buttons", [
+    ("rate_limit", [TRY_AGAIN]),
+    ("error", [TRY_AGAIN]),
+    ("max_steps", []),  # row 11: the message already asks for a simpler question
+    ("answer", []),
+])
+def test_design_9_11_try_again_only_when_it_can_help(fake_agent, reason, buttons):
+    fake_agent(make_result("Fake message.", reason=reason))
+    at = start_app()
+    ask(at, "Any question")
+    assert main_buttons(at) == buttons
+
+
+def test_design_9_crash_has_try_again(monkeypatch):
+    class BrokenAgent:
+        def __init__(self, model_key=None, config=None):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(agent.agent, "Agent", BrokenAgent)
+    at = start_app()
+    ask(at, "Any question")
+    assert main_buttons(at) == [TRY_AGAIN]
+
+
+def test_design_9_try_again_only_in_the_last_message(fake_agent):
+    fake_agent(make_result("Busy.", reason="rate_limit"), make_result("Fine."))
+    at = start_app()
+    ask(at, "u1")
+    assert main_buttons(at) == [TRY_AGAIN]
+    ask(at, "u2")
+    assert main_buttons(at) == []  # the failed answer is still in the chat, without a button
+    assert shows(at, "Busy.")
+
+
+def test_design_10_try_again_replaces_the_failed_answer(fake_agent):
+    calls = fake_agent(make_result("Good."), make_result("Busy.", reason="rate_limit"),
+                       make_result("Now it works."))
+    at = start_app()
+    ask(at, "u1")
+    ask(at, "u2")
+    at.sidebar.selectbox[0].set_value("glm-nvidia").run()
+    click_main(at, TRY_AGAIN)
+
+    assert [c["question"] for c in calls] == ["u1", "u2", "u2"]
+    assert calls[2]["model_key"] == "glm-nvidia"  # the model that is selected now
+    assert calls[2]["history"] == [{"role": "user", "content": "u1"},
+                                   {"role": "assistant", "content": "Good."}]
+    assert user_texts(at) == ["u1", "u2"]  # the question is not shown twice
+    assert shows(at, "Now it works.")
+    assert not shows(at, "Busy.")
+    assert main_buttons(at) == []
+
+
+def test_design_10_try_again_can_fail_again(fake_agent):
+    calls = fake_agent(make_result("Busy.", reason="rate_limit"))
+    at = start_app()
+    ask(at, "u1")
+    click_main(at, TRY_AGAIN)
+    assert len(calls) == 2
+    assert user_texts(at) == ["u1"]
+    assert len(at.warning) == 1
+    assert main_buttons(at) == [TRY_AGAIN]
+
+
+def test_design_10_a_rerun_does_not_ask_again(fake_agent):
+    calls = fake_agent(make_result("Busy.", reason="rate_limit"), make_result("Fine."))
+    at = start_app()
+    ask(at, "u1")
+    click_main(at, TRY_AGAIN)
+    at.run()
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("reason", ["rate_limit", "error", "max_steps"])
+def test_design_12_failed_answer_shows_no_table(fake_agent, reason):
+    steps = [query_step(["ShipVia", "Orders"], SHIPPER_ROWS, sql=SHIPPER_SQL)]
+    fake_agent(make_result("Could not finish.", steps, reason=reason))
+    at = start_app()
+    ask(at, "Any question")
+    assert len(at.dataframe) == 0
+    assert download_labels(at) == []
+    assert [e.label for e in at.main.expander] == ["SQL that ran", f"{STEPS_LABEL} (1 step)"]
+
+
+def test_design_13_stopped_question(monkeypatch):
+    install_progress_agent(monkeypatch, [CHECKING], result=None)
+    at = start_app()
+    ask(at, PROGRESS_QUESTION)
+    assert not shows(at, STOPPED_NOTE)  # still working
+    at.sidebar.selectbox[0].set_value("glm-nvidia").run()  # stops the running question
+    assert shows(at, STOPPED_NOTE)
+    assert main_buttons(at) == [TRY_AGAIN]
+
+    install_progress_agent(monkeypatch, [], result=make_result("Now it works."))
+    click_main(at, TRY_AGAIN)
+    assert user_texts(at) == [PROGRESS_QUESTION]
+    assert shows(at, "Now it works.")
+    assert not shows(at, STOPPED_NOTE)
+    assert main_buttons(at) == []
+
+
+def test_design_13_new_question_after_a_stopped_one(monkeypatch):
+    install_progress_agent(monkeypatch, [CHECKING], result=None)
+    at = start_app()
+    ask(at, "u1")
+    install_progress_agent(monkeypatch, [], result=make_result("Answer to u2."))
+    ask(at, "u2")
+    assert user_texts(at) == ["u1", "u2"]
+    assert shows(at, STOPPED_NOTE)  # still true for u1
+    assert main_buttons(at) == []  # but only the last message can be tried again
+
+
+def test_design_13_csv_download_does_not_stop_a_running_question(fake_agent):
+    fake_agent(make_result(steps=[query_step(["ShipVia", "Orders"], SHIPPER_ROWS)]))
+    at = start_app()
+    ask(at, "Any question")
+    [button] = at.get("download_button")
+    assert button.proto.ignore_rerun
+
+
+# --- rows 14-18: the result ---
+
+def test_design_14_no_rows(fake_agent):
+    fake_agent(make_result("There are none.", [query_step(["Order ID"], [])]))
+    at = start_app()
+    ask(at, "Orders from 1990?")
+    assert shows(at, NO_ROWS_NOTE)
+    assert len(at.dataframe) == 0
+    assert download_labels(at) == []
+    assert "SQL that ran" in expander_labels(at)
+
+
+# Rule (Uri, 2026-12-30): a thousands comma in every number, except in an ID column (ID or the
+# Hebrew word for it) and in a year column (Year or the Hebrew word, and every value is a whole
+# number from 1900 to 2100); at most 2 digits after the point.
+NUMBER_CASES = {
+    "big decimal": ("Revenue", 9240180.4, "9,240,180.4"),
+    "whole number": ("Orders", 16282, "16,282"),
+    "whole number stored as decimal": ("Revenue", 5000.0, "5,000"),
+    "rounded to 2 digits": ("Revenue", 28587.6187, "28,587.62"),
+    "small number": ("Share", 20.1, "20.1"),
+    "zero": ("Orders", 0, "0"),
+    "negative": ("Change", -854784.36, "-854,784.36"),
+    "negative that rounds to zero": ("Change", -0.001, "0"),
+    "infinity does not crash": ("Ratio", float("inf"), "inf"),
+    "Year": ("Year", 2019, "2019"),
+    "year inside a name": ("order_year", 2019, "2019"),
+    "OrderYear": ("OrderYear", 2019, "2019"),
+    "first year": ("Year", 1900, "1900"),
+    "before the first year": ("Year", 1899, "1,899"),
+    "last year": ("Year", 2100, "2100"),
+    "after the last year": ("Year", 2101, "2,101"),
+    "an amount with Year in its name": ("Revenue last year", 9240180.4, "9,240,180.4"),
+    "a decimal in the range of years": ("Revenue last year", 2019.5, "2,019.5"),
+    "Hebrew year": ("שנה", 2019, "2019"),
+    "Hebrew amount with year in its name": ("הכנסה בשנה האחרונה", 9240180.4, "9,240,180.4"),
+    "Hebrew ID": ("מזהה הזמנה", 10248, "10248"),
+    "OrderID": ("OrderID", 10248, "10248"),
+    "Order ID": ("Order ID", 10248, "10248"),
+    "order_id": ("order_id", 10248, "10248"),
+    "Id": ("Id", 10248, "10248"),
+    "Order IDs": ("Order IDs", 10248, "10248"),
+    "id inside a word is not an ID": ("Paid amount", 10248, "10,248"),
+    "ID inside a word is not an ID": ("UNPAID ORDERS", 10248, "10,248"),
+    "year number in the name": ("revenue_2019", 489448.53, "489,448.53"),
+}
+
+
+@pytest.mark.parametrize("case", list(NUMBER_CASES))
+def test_design_15_numbers(fake_agent, case):
+    column, value, expected = NUMBER_CASES[case]
+    fake_agent(make_result(steps=[query_step([column], [[value]])]))
+    at = start_app()
+    ask(at, "Any question")
+    assert table_texts(at) == [[expected]]
+    assert at.dataframe[0].value.values.tolist() == [[value]]  # still sorted as a number
+
+
+def test_design_15_empty_values_and_text_columns(fake_agent):
+    rows = [["Beverages", 1234.5, "12345", 10248], [None, None, None, None], ["", -7, "2019", 1]]
+    fake_agent(make_result(steps=[query_step(["Category", "Revenue", "Code", "Order ID"], rows)]))
+    at = start_app()
+    ask(at, "Any question")
+    assert_no_traceback(at)
+    texts = table_texts(at)
+    assert texts[0] == ["Beverages", "1,234.5", "12345", "10248"]  # text digits stay as they are
+    assert texts[1] == ["", "", "", ""]
+    assert at.dataframe[0].proto.placeholder == ""  # an empty cell, not the word None
+    assert texts[2] == ["", "-7", "2019", "1"]
+
+
+@pytest.mark.parametrize("values, expected", [
+    ([2019, None, 2020], ["2019", "", "2020"]),  # an empty value does not change the rule
+    ([2019, 16282], ["2,019", "16,282"]),  # one value is not a year, so these are amounts
+])
+def test_design_15_year_rule_looks_at_the_whole_column(fake_agent, values, expected):
+    fake_agent(make_result(steps=[query_step(["Orders last year"], [[v] for v in values])]))
+    at = start_app()
+    ask(at, "Any question")
+    assert [row[0] for row in table_texts(at)] == expected
+
+
+def test_design_15_column_of_only_empty_values(fake_agent):
+    fake_agent(make_result(steps=[query_step(["Revenue"], [[None], [None]])]))
+    at = start_app()
+    ask(at, "Any question")
+    assert_no_traceback(at)
+    assert table_texts(at) == [[""], [""]]
+
+
+def test_design_15_csv_keeps_the_full_value(fake_agent, monkeypatch):
+    files: list[bytes] = []
+    real_download = st.download_button
+
+    def recording_download(label, data, *args, **kwargs):
+        files.append(data)
+        return real_download(label, data, *args, **kwargs)
+
+    monkeypatch.setattr(st, "download_button", recording_download)
+    fake_agent(make_result(steps=[query_step(["Order ID", "Revenue"], [[10248, 28587.6187]])]))
+    at = start_app()
+    ask(at, "Any question")
+    assert files[-1].decode("utf-8-sig").split() == ["Order", "ID,Revenue", "10248,28587.6187"]
+
+
+def test_design_16_long_result(fake_agent):
+    rows = [[n] for n in range(50)]
+    fake_agent(make_result(steps=[query_step(["Order ID"], rows, truncated=True)]),
+               make_result(steps=[query_step(["Order ID"], rows, truncated=False)]))
+    at = start_app()
+    ask(at, "Show all orders")
+    captions = [c.value for c in at.caption]
+    assert FIRST_50_NOTE in captions
+    assert CSV_50_NOTE in captions
+    next(b for b in at.sidebar.button if b.label == "New chat").click().run()
+    ask(at, "Exactly 50 rows")
+    assert not shows(at, FIRST_50_NOTE)
+    assert not shows(at, CSV_50_NOTE)
+
+
+@pytest.mark.parametrize("requests, steps, request_text, step_text", [
+    (1, 1, "1 model request ·", "(1 step)"),
+    (2, 2, "2 model requests ·", "(2 steps)"),
+])
+def test_design_17_singular_and_plural(fake_agent, requests, steps, request_text, step_text):
+    fake_agent(make_result(steps=[LIST_TABLES_STEP] * steps, requests=requests))
+    at = start_app()
+    ask(at, "Any question")
+    assert any(request_text in c.value for c in at.caption)
+    assert f"{STEPS_LABEL} {step_text}" in expander_labels(at)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Beverages: $9,240,180 and $5 more.", r"Beverages: \$9,240,180 and \$5 more."),
+    ("Revenue ($) and share ($)", r"Revenue (\$) and share (\$)"),
+    (r"Already escaped: \$5 and \$6.", r"Already escaped: \$5 and \$6."),
+    ("No dollar sign.", "No dollar sign."),
+])
+def test_design_18_dollar_signs_are_text_not_a_formula(fake_agent, text, expected):
+    # In Streamlit markdown $...$ is a formula; \$ is a plain dollar sign.
+    calls = fake_agent(make_result(text))
+    at = start_app()
+    ask(at, text)
+    assert [m.markdown[0].value for m in at.chat_message] == [expected, expected]
+    assert calls[0]["question"] == text  # the agent gets the question unchanged
+    assert at.session_state["messages"][1]["content"] == text
+
+
+# --- row 21: a normal answer, top to bottom ---
+
+def test_design_21_order_of_a_normal_answer(fake_agent):
+    steps = [LIST_TABLES_STEP, query_step(["ShipVia", "Orders"], SHIPPER_ROWS, sql=SHIPPER_SQL)]
+    fake_agent(make_result("Shipper 2 shipped the most.", steps, requests=3, elapsed=1.5))
+    at = start_app()
+    ask(at, "How many orders did each shipper ship?")
+
+    [body] = at.chat_message[1].children.values()  # one box that holds the whole answer
+    parts = list(body.children.values())
+    kinds = [p.type for p in parts]
+    assert kinds == ["markdown", "dataframe", "download_button",
+                     "expander", "expander", "caption"]
+    assert parts[0].value == "Shipper 2 shipped the most."
+    assert [p.label for p in parts[3:5]] == ["SQL that ran", f"{STEPS_LABEL} (2 steps)"]
+    assert not any(p.proto.expanded for p in parts[3:5])  # both closed at first
+    for text in (MODEL_LABELS[0], "3 model requests", "1.5 s"):
+        assert text in parts[5].value

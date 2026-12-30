@@ -1,0 +1,24 @@
+# Streamlit theme (colors and heading sizes). This is NOT the agent's config.toml in the main folder.
+# Streamlit follows the light or dark setting of the user's device.
+# tests/test_app.py checks the contrast: text at least 4.5, frames of inputs and buttons at least 3.
+# Do not use st.button(type="primary"): in dark mode its white text has a contrast of only 1.9.
+
+[theme]
+# h1 to h6. Smaller than the default, so the opening question fits in one line.
+headingFontSizes = ["2.25rem", "1.75rem", "1.25rem", "1.125rem", "1rem", "1rem"]
+
+[theme.light]
+primaryColor = "#0B5A66"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EFF4F4"
+textColor = "#13262B"
+borderColor = "#5F787D"
+yellowBackgroundColor = "#FFF3D6"  # warnings
+yellowTextColor = "#4A3B12"
+
+[theme.dark]
+primaryColor = "#7CC7D1"
+backgroundColor = "#0F1B1F"
+secondaryBackgroundColor = "#18282D"
+textColor = "#E8F0F1"
+borderColor = "#7F979C"
