@@ -68,8 +68,8 @@ Copy `.env.example` to a new file named `.env` and fill in the values. `.env` is
 | Variable | Required | What it is |
 |---|---|---|
 | `NVIDIA_API_KEY` | yes, for the default model | a free key from [build.nvidia.com](https://build.nvidia.com) |
-| `OPENROUTER_API_KEY` | only for the OpenRouter model | a free key from [openrouter.ai](https://openrouter.ai) |
-| `MODEL_NAME` | no | a model key from `config.toml`, such as `glm-nvidia`. Overrides the default model |
+| `OPENROUTER_API_KEY` | only for the OpenRouter scripts in `scripts/` | a free key from [openrouter.ai](https://openrouter.ai) |
+| `MODEL_NAME` | no | a model key from `config.toml`, such as `nemotron-nvidia`. Overrides the default model |
 
 On Streamlit Community Cloud the same keys are stored in the app's Secrets.
 
@@ -87,7 +87,7 @@ One question from the terminal, with every step printed:
 
 ```bash
 python scripts/ask.py "How many customers do we have?"
-python scripts/ask.py "How many customers do we have?" glm-nvidia
+python scripts/ask.py "How many customers do we have?" nemotron-nvidia
 ```
 
 ## Switch models

@@ -2,7 +2,7 @@
 
 Usage (from the project folder):
     python scripts/ask.py "How many orders did each shipper ship?"
-    python scripts/ask.py "How many orders did each shipper ship?" glm-nvidia
+    python scripts/ask.py "How many orders did each shipper ship?" nemotron-nvidia
 """
 
 import sys

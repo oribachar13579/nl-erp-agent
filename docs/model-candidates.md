@@ -109,3 +109,9 @@ Limit for one request: 60 seconds.
 - Decision: compare `nemotron-nvidia` with `nemotron-ultra-nvidia` (Nemotron 3 Ultra). GLM is out because it does not respond, not because of its answers.
 - When this was decided, the run of the first model was finished, but its results had not been shown to the team (Claude had read the answers, to fix writing-style bugs in the checker).
 - The weights, the score steps and the comparison rules did not change.
+
+## Final choice (2026-12-31)
+
+- Default model: `nemotron-ultra-nvidia` (Nemotron 3 Ultra). Weighted score 3.6, compared with 3.2 for `nemotron-nvidia`.
+- The app shows only the two models we compared. GLM and the OpenRouter model were removed from `config.toml`.
+- The results are in `evaluation/results/summary.md`.

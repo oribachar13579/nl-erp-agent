@@ -98,8 +98,11 @@ TABLE_ERROR = "The result table could not be displayed."  # shown instead of a t
 
 EXAMPLES = [
     ("Top 5 customers (last year)", "Who are the top 5 customers by revenue in the last year?"),
-    ("Orders per shipper", "How many orders did each shipper ship?"),
-    ("Best-selling category", "Which product category sold the most?"),
+    ("Products to reorder",
+     "Which active (not discontinued) products are currently below their reorder level?"),
+    ("Revenue drop in 2022",
+     "Revenue fell from 2021 to 2022. Which product category contributed most to the drop, "
+     "and by how much?"),
     ("Profit per product?", "What is the profit margin for each product?"),
 ]
 CARDS_PER_ROW = 2  # two cards side by side leave room for the full question; phones show one

@@ -40,16 +40,18 @@ APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 APP_TIMEOUT_SEC = 30  # the first run imports pandas and streamlit, which can be slow
 
 TITLE = "Northwind Data Assistant"
-DEFAULT_MODEL = "nemotron-nvidia"  # default_model in config.toml
-MODEL_LABELS = [  # labels of the 3 models in config.toml, in file order
+DEFAULT_MODEL = "nemotron-ultra-nvidia"  # default_model in config.toml
+MODEL_LABELS = [  # labels of the 2 models in config.toml, in file order
+    "Nemotron 3 Ultra (NVIDIA)",
     "Nemotron 3.5 Lightning (NVIDIA)",
-    "GLM 5.3 Flash (NVIDIA)",
-    "Nemotron 3.5 Lightning (OpenRouter, free)",
 ]
 EXAMPLES = [  # (button label, full question it sends)
     ("Top 5 customers (last year)", "Who are the top 5 customers by revenue in the last year?"),
-    ("Orders per shipper", "How many orders did each shipper ship?"),
-    ("Best-selling category", "Which product category sold the most?"),
+    ("Products to reorder",
+     "Which active (not discontinued) products are currently below their reorder level?"),
+    ("Revenue drop in 2022",
+     "Revenue fell from 2021 to 2022. Which product category contributed most to the drop, "
+     "and by how much?"),
     ("Profit per product?", "What is the profit margin for each product?"),
 ]
 HISTORY_LIMIT = 6  # spec: at most 6 earlier messages go to the agent
@@ -1535,11 +1537,11 @@ def test_design_10_try_again_replaces_the_failed_answer(fake_agent):
     at = start_app()
     ask(at, "u1")
     ask(at, "u2")
-    at.sidebar.selectbox[0].set_value("glm-nvidia").run()
+    at.sidebar.selectbox[0].set_value("nemotron-nvidia").run()
     click_main(at, TRY_AGAIN)
 
     assert [c["question"] for c in calls] == ["u1", "u2", "u2"]
-    assert calls[2]["model_key"] == "glm-nvidia"  # the model that is selected now
+    assert calls[2]["model_key"] == "nemotron-nvidia"  # the model that is selected now
     assert calls[2]["history"] == [{"role": "user", "content": "u1"},
                                    {"role": "assistant", "content": "Good."}]
     assert user_texts(at) == ["u1", "u2"]  # the question is not shown twice
@@ -1584,7 +1586,7 @@ def test_design_13_stopped_question(monkeypatch):
     at = start_app()
     ask(at, PROGRESS_QUESTION)
     assert not shows(at, STOPPED_NOTE)  # still working
-    at.sidebar.selectbox[0].set_value("glm-nvidia").run()  # stops the running question
+    at.sidebar.selectbox[0].set_value("nemotron-nvidia").run()  # stops the running question
     assert shows(at, STOPPED_NOTE)
     assert main_buttons(at) == [TRY_AGAIN]
 
