@@ -18,8 +18,15 @@ language and gets a correct answer from the Northwind database, without waiting 
 - Sidebar: "New chat", model selector (models from `config.toml`), a short description of 5 main tables,
   all tables in a closed area ("Show all 13 tables"), a read-only note and the dates of the data.
 - Each answer shows, from top to bottom: a short text answer (1-3 sentences, in the language of the question),
-  the result table (up to 50 rows), "Download CSV", "SQL that ran" (closed), the agent steps (closed),
-  and one small line with the model, number of model requests and time.
+  the result table (up to 50 rows), a simple bar chart (only when it fits, see below), "Download CSV",
+  "SQL that ran" (closed), the agent steps (closed), and one small line with the model, number of model requests and time.
+- Bar chart: drawn by our code from the result table, never by the model. One bar for each row, in the order of the table.
+  It is shown only when all of these are true:
+  - the table has 2 to 20 rows, and it is the full result (not "the first 50 rows");
+  - apart from ID columns there are exactly two columns: one with names (text, or years) and one with amounts;
+  - every name appears once and is not empty, and every amount is a normal number (not empty, not infinity).
+  In every other case there is no chart and no message; the table is still shown. If the chart cannot be drawn,
+  the rest of the answer stays, and only the error type is logged (once per server process).
 - Numbers in the result table: a thousands comma in every number column, except:
   an ID column (ID as a word, such as OrderID, order_id or Order ID, not "Paid"; or the Hebrew "מזהה"),
   and a year column (the name contains Year or "שנה", and every value is a whole number from 1900 to 2100).

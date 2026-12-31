@@ -118,6 +118,8 @@ TABLE_HINTS = {
 
 RETRY_STATUSES = {"rate_limit", "error"}  # not max_steps: the same question would stop again
 MAX_DECIMALS = 2  # digits after the point in the table; the CSV keeps the full value
+MIN_CHART_ROWS = 2  # one bar compares nothing
+MAX_CHART_ROWS = 20  # more bars than this are too thin to read next to their names
 
 # Column names whose numbers are labels, not amounts, so they get no thousands comma.
 # The Hebrew words are here because the model may name the columns in the user's language.
@@ -375,8 +377,42 @@ def run_agent(question: str, history: list, model_key: str,
     }
 
 
+def chart_columns(df: pd.DataFrame) -> tuple[str, str] | None:
+    """The (names, amounts) columns of a table that fits a simple bar chart, else None."""
+    if not MIN_CHART_ROWS <= len(df) <= MAX_CHART_ROWS:
+        return None
+    columns = [c for c in df.columns if not ID_NAME.search(str(c))]
+    numbers = set(df[columns].select_dtypes("number"))
+    amounts = [c for c in columns if c in numbers and not is_label_column(str(c), df[c])]
+    names = [c for c in columns if c not in amounts]
+    if len(names) != 1 or len(amounts) != 1:
+        return None  # two amounts may have different units, and two names need more than one bar
+    name, amount = names[0], amounts[0]
+    if df[name].isna().any() or df[name].astype(str).duplicated().any():
+        return None  # bars with the same name would be added together, e.g. the two customers "IT"
+    if not df[amount].map(math.isfinite).all():
+        return None
+    return name, amount
+
+
+def show_chart(df: pd.DataFrame) -> None:
+    """Draw a simple bar chart of the result table, if it fits one."""
+    columns = chart_columns(df)
+    if columns is None:
+        return
+    name, amount = columns
+    # Fixed column names: a dot or a bracket in the model's names has a meaning in the chart library.
+    bars = pd.DataFrame({"name": df[name].astype(str), "amount": df[amount]})
+    try:
+        st.bar_chart(bars, x="name", y="amount", x_label=str(name), y_label=str(amount),
+                     horizontal=True, sort=False,  # horizontal: long names stay readable
+                     color="primary")  # the theme color, for light and dark mode
+    except Exception as e:  # the chart is an extra, so it must never hide the answer
+        log_once(logging.WARNING, f"Could not draw the chart: {type(e).__name__}")
+
+
 def show_table(data: dict, index: int) -> None:
-    """Draw the result table with its notes and the CSV download."""
+    """Draw the result table with its notes, the chart and the CSV download."""
     if not data["rows"]:
         st.caption("No matching rows were found.")
         return
@@ -390,6 +426,8 @@ def show_table(data: dict, index: int) -> None:
     if data.get("truncated"):
         st.caption("Showing the first 50 rows only.")
         st.caption("The CSV file has the same 50 rows.")
+    else:
+        show_chart(df)
     st.download_button(
         "Download CSV",
         data=df.to_csv(index=False).encode("utf-8-sig"),  # utf-8-sig: opens well in Excel
