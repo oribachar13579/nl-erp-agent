@@ -167,7 +167,7 @@ st.markdown(
     }
     [class*="st-key-card_"] [data-testid="stElementContainer"]:has(button) { position: static; }
     [class*="st-key-card_"] button p { font-weight: 600; }
-    [class*="st-key-card_"] button::after { content: ""; position: absolute; inset: 0; }
+    [class*="st-key-card_"] button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
     </style>
     """,
     unsafe_allow_html=True,
