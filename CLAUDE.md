@@ -34,7 +34,7 @@ no server besides Streamlit. Course final project (Vibe Coding).
   text or the user's question; a failure to show one is logged by type only.
 
 ## Structure
-- app.py: Streamlit UI (chat, example buttons, result table, CSV, agent steps).
+- app.py: Streamlit UI (chat, example buttons, result table, bar chart, CSV, agent steps).
 - agent/agent.py: the agent loop (plan -> act -> observe), system prompt, retries.
 - agent/tools.py: exactly 3 tools: list_tables, describe_table, run_select_query.
 - list_tables also returns the columns, types and keys of every table; describe_table adds sample rows and the row count.
