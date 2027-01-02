@@ -12,6 +12,7 @@ An LLM agent checks the database structure, writes a `SELECT` query, runs it and
 
 - a short answer in words
 - the result table, with a CSV download
+- a simple bar chart, when the result fits one
 - the SQL that ran
 - the steps the agent took: which tool, with which arguments, and what came back
 
