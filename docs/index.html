@@ -37,14 +37,10 @@
             <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span>Code</span>
           </a>
-          <!-- REPORT: when the PDF is ready, change this span to a link:
-               <a class="button is-normal is-dark" href="static/pdfs/report.pdf" target="_blank" rel="noopener">
-               and delete the "Coming soon" label. -->
-          <span class="button is-normal is-pending">
+          <a class="button is-normal is-dark" href="static/pdfs/report.pdf" target="_blank" rel="noopener">
             <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2.5h8l5 5v14H6zM14 2.5v5h5M9 12.5h7M9 16.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span>Report (PDF)</span>
-            <span class="soon-label">Coming soon</span>
-          </span>
+          </a>
         </div>
       </div>
     </div>
@@ -65,8 +61,8 @@
           <h2 class="title is-3">The solution</h2>
           <p class="body-text">
             The manager asks a question in plain language. An LLM agent checks the database structure, writes a
-            <code>SELECT</code> query, runs it and returns a short answer, the result table, the SQL that ran
-            and the steps it took. When the database does not hold the answer, the agent says what is missing.
+            <code>SELECT</code> query, runs it and returns a short answer, the result table, a simple bar
+            chart when it fits, the SQL that ran and the steps it took. When the database does not hold the answer, the agent says what is missing.
           </p>
         </div>
       </div>
